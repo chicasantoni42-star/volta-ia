@@ -23,7 +23,9 @@ from pydantic import BaseModel
 
 import auth
 import hoja as hojas
+import estadisticas
 import ia
+import placa
 import kb
 import web
 
@@ -101,7 +103,16 @@ Una tabla Markdown con las columnas | # | Dato | Valor | Qué significa |, en el
 - Copia cada valor EXACTAMENTE como está en el TEXTO LEÍDO. Si un valor tiene [?] o no es claro, escríbelo igual y agrega "(verificar)".
 - En "Qué significa" explica el dato en pocas palabras (ejemplos: HP = potencia en caballos de fuerza; CLASS F = clase de aislamiento F, 155 °C; TEFC = totalmente cerrado con ventilador externo; SER. F. = factor de servicio). Si no estás seguro del significado, escribe "—".
 Después escribe **Resumen:** en 2 o 3 líneas: qué equipo es, potencia, tensiones y corrientes de conexión, velocidad y frecuencia.
-Termina con: "Compara los valores con la placa antes de usarlos." No des diagnóstico salvo que el usuario lo pida."""
+Termina con: "Compara los valores con la placa antes de usarlos." No des diagnóstico salvo que el usuario lo pida.
+No calcules polos, deslizamiento ni parámetros del variador: la app los calcula y los agrega después de tu respuesta."""
+
+DISPLAY = """[MODO CÓDIGO DE FALLA] La foto es la pantalla o display de un variador o equipo con un código de falla o alarma.
+Empieza tu respuesta EXACTAMENTE así:
+**Código leído:** `CÓDIGO` — marca y modelo del equipo si se leen (si un carácter del código no es claro, dilo y da las dos lecturas posibles).
+**Qué significa:** una frase con el nombre de la falla según el fabricante.
+Luego sigue con el formato normal (causas probables, pasos, si no se resuelve), usando los manuales y las fuentes web de apoyo."""
+
+CODIGO_FALLA = re.compile(r"\b(c[oó]digo|falla|error|alarma|fault|alarm|display|pantalla)\b", re.I)
 
 PIDE_FOTOS = re.compile(r"\b(fotos?|im[aá]gen(es)?|c[oó]mo (es|se ve)|ver el equipo|pictures?|images?|what .* looks like)\b", re.I)
 PIDE_ESPECS = re.compile(r"especificaci|datos? de (la )?placa|placa de datos|caracter[ií]stic|datos t[eé]cnicos|\bspecs?\b|nameplate|"
@@ -396,6 +407,12 @@ def panel(request: Request):
     return datos
 
 
+@app.get("/api/estadisticas")
+def ver_estadisticas(request: Request, todas: bool = False):
+    """Del usuario, o de todos los técnicos si lo pide un administrador."""
+    return estadisticas.calcular(None if (todas and es_admin(request)) else cliente_de(request))
+
+
 @app.get("/api/conversaciones")
 def conversaciones(request: Request, detalle: bool = False):
     return kb.listar_todo(cliente_de(request)) if detalle else kb.listar(cliente_de(request))
@@ -598,7 +615,7 @@ class Pregunta(BaseModel):
     conversacion_id: str | None = None
     web: bool = True
     imagen: str | None = None
-    modo_imagen: str = "auto"   # auto | especificaciones
+    modo_imagen: str = "auto"   # auto | especificaciones | display
     idioma: str = "es"
 
 
@@ -638,8 +655,12 @@ def chat(p: Pregunta, request: Request):
         especs = bool(imagen) and vision_ok and (
             p.modo_imagen == "especificaciones" or bool(PIDE_ESPECS.search(texto))
             or (not texto and vision.upper().startswith("TIPO: PLACA")))
+        display = bool(imagen) and vision_ok and not especs and (
+            p.modo_imagen == "display" or vision.upper().startswith("TIPO: PANTALLA"))
         if especs:
             yield _linea({"t": "paso", "c": "Leyendo las especificaciones de la placa…"})
+        elif display:
+            yield _linea({"t": "paso", "c": "Leyendo el código de falla del display…"})
         cierre = bool(historial) and not imagen and es_resuelto(texto)
         if not cierre and conv["estado"] == "resuelta":
             kb.cambiar_estado(cid, "abierta")
@@ -653,6 +674,11 @@ def chat(p: Pregunta, request: Request):
             yield _linea({"t": "paso", "c": "Buscando en los manuales…"})
             manuales = kb.buscar(consulta, k=5, tipo="manual")
             base_web = texto or extra[:150]
+            if display:
+                eq = re.search(r"EQUIPO:\s*(.+)", vision)
+                leido = re.search(r"TEXTO LE[IÍ]DO:\s*(.+?)(?:\nOBSERVACIONES|$)", vision, re.S)
+                base_web = " ".join(x for x in (texto, eq.group(1) if eq else "", " ".join((leido.group(1) if leido else "").split())[:80],
+                                                 "código de falla" if idioma == "es" else "fault code") if x)
             if p.web and len(re.findall(r"\w+", base_web)) > 1:
                 # Fotos del equipo: en la primera respuesta del caso o si el usuario las pide
                 equipo = web.equipo_para_imagenes(primera, texto, extra)
@@ -701,7 +727,8 @@ def chat(p: Pregunta, request: Request):
             bloques += [f"[W{i}] {w['titulo']} ({w['url']})\n{kb.recortar(w['texto'], 1000)}" for i, w in enumerate(paginas, 1)]
             contexto = "\n\n".join(bloques) or "(No se encontraron fragmentos; responde con tu conocimiento técnico y dilo.)"
             turno = "Seguimiento del mismo caso. " if historial else ""
-            mensajes.append({"role": "user", "content": f"{actual}\n\n---\n{turno}FUENTES DE APOYO:\n{contexto}"})
+            modo = f"\n\n{DISPLAY}" if display else ""
+            mensajes.append({"role": "user", "content": f"{actual}{modo}\n\n---\n{turno}FUENTES DE APOYO:\n{contexto}"})
 
         yield _linea({"t": "paso", "c": "Redactando la respuesta…"})
         respuesta = ""
@@ -717,6 +744,21 @@ def chat(p: Pregunta, request: Request):
             aviso = f"\n\n⚠️ No pude completar la respuesta: {e}"
             respuesta += aviso
             yield _linea({"t": "tok", "c": aviso})
+        placa_previa = next((m.get("contexto") for m in reversed(historial)
+                             if m["rol"] == "user" and (m.get("contexto") or "").upper().startswith("TIPO: PLACA")), None)
+        if not especs and not imagen and placa_previa and placa.marca_variador(texto)[0]:
+            # Ya había una placa en el caso y ahora dijo la marca del variador: se dan los códigos de sus parámetros
+            extra_placa = placa.bloque(placa_previa, texto)
+            if extra_placa:
+                respuesta += extra_placa
+                yield _linea({"t": "tok", "c": extra_placa})
+        if especs:
+            # Cálculos y parámetros del variador hechos en Python (exactos), pegados al final de la respuesta
+            contexto_marca = " ".join([texto] + [m["contenido"] for m in historial if m["rol"] == "user"])
+            extra_placa = placa.bloque(vision, contexto_marca)
+            if extra_placa:
+                respuesta += extra_placa
+                yield _linea({"t": "tok", "c": extra_placa})
         if fotos_fut is not None and not fotos:
             try:
                 fotos = fotos_fut.result(timeout=15) or []

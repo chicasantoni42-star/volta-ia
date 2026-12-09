@@ -454,6 +454,7 @@ const VISTAS = {
   diagnostico: { sec: "#vDiagnostico", titulo: "Diagnóstico", sub: () => "Describe la falla, manda una foto o háblale a la IA", cargar: entrarDiagnostico },
   casos: { sec: "#vCasos", titulo: "Casos", sub: () => "Historial de diagnósticos", cargar: cargarCasos },
   hojas: { sec: "#vHojas", titulo: "Hojas de mantenimiento", sub: () => "Órdenes de trabajo generadas", cargar: cargarHojas },
+  estadisticas: { sec: "#vEstadisticas", titulo: "Estadísticas", sub: () => "Análisis de fallas y equipos", cargar: cargarEstadisticas },
   manuales: { sec: "#vManuales", titulo: "Manuales", sub: () => "Base de conocimiento", cargar: cargarManuales },
   usuarios: { sec: "#vUsuarios", titulo: "Usuarios", sub: () => "Administración de cuentas", cargar: cargarUsuarios, admin: true },
   ajustes: { sec: "#vAjustes", titulo: "Ajustes", sub: () => "Cuenta, apariencia y voz", cargar: cargarAjustes },
@@ -538,9 +539,61 @@ async function cargarPanel() {
     $$("#recientes .fila-caso").forEach(b => b.onclick = () => location.hash = "#/diagnostico/" + b.dataset.id);
   } catch (e) { if (e.message !== "sesion") avisar("No se pudo cargar el panel: " + e.message, "error"); }
 }
+/* ============================================================
+   Estadísticas
+   ============================================================ */
+let alcanceEst = "mios";
+function duracion(h) {
+  if (h == null) return "—";
+  if (h < 1) return Math.max(1, Math.round(h * 60)) + " min";
+  if (h < 48) return (Math.round(h * 10) / 10) + " h";
+  return (Math.round(h / 24 * 10) / 10) + " días";
+}
+function barrasH(lista, total, vacio) {
+  if (!lista.length) return `<p class="tenue-p">${vacio}</p>`;
+  const max = Math.max(...lista.map(x => x.n));
+  return `<div class="barras-h">` + lista.map((x, i) => {
+    const pct = total ? Math.round(x.n / total * 100) : 0;
+    return `<div class="fila-bh" title="${esc(x.nombre)}: ${x.n} caso${x.n === 1 ? "" : "s"}${total ? ` (${pct} %)` : ""}">
+      <span class="nom">${esc(x.nombre)}</span>
+      <span class="pista"><i style="width:${Math.max(3, x.n / max * 100)}%;animation-delay:${i * 50}ms"></i></span>
+      <b>${x.n}</b></div>`;
+  }).join("") + `</div>`;
+}
+async function cargarEstadisticas() {
+  const seg = $("#alcanceEst");
+  seg.hidden = yo.rol !== "admin";
+  $$("#alcanceEst button").forEach(b => { b.classList.toggle("on", b.dataset.v === alcanceEst); b.onclick = () => { alcanceEst = b.dataset.v; cargarEstadisticas(); }; });
+  try {
+    const d = await (await api("/api/estadisticas" + (alcanceEst === "todos" ? "?todas=true" : ""))).json();
+    contar($("[data-est=total]"), d.total); contar($("[data-est=tasa]"), d.tasa); contar($("[data-est=hojas]"), d.hojas);
+    $("[data-est=mediana]").textContent = duracion(d.mediana_horas);
+    const vacio = !d.total;
+    $("#estVacio").hidden = !vacio; $("#estCuerpo").hidden = vacio;
+    if (vacio) {
+      $("#estVacio").innerHTML = `<div class="panel"><div class="vacio"><div class="ic">${ico("actividad")}</div><b>Todavía no hay datos</b>Cuando hagas diagnósticos, aquí vas a ver qué fallas se repiten y qué equipos fallan más.</div></div>`;
+      return;
+    }
+    $("#estHallazgos").innerHTML = `<div class="panel-cab"><h3><span>${ico("cpu")}</span>Hallazgos</h3></div><div class="panel-cuerpo">` +
+      (d.hallazgos.length ? `<ul>${d.hallazgos.map(h => `<li>${md(h)}</li>`).join("")}</ul>` : `<p class="tenue-p">Aún hay pocos casos para sacar conclusiones.</p>`) + `</div>`;
+    $("#estTipos").innerHTML = barrasH(d.tipos, d.total, "Sin datos.");
+    $("#estEquipos").innerHTML = barrasH(d.equipos, 0, "Escribe marca y modelo en tus casos (ej. “Yaskawa GA500”) para ver aquí qué equipos fallan más.");
+    const max = Math.max(1, ...d.semanas.map(s => s.casos)), tot = d.semanas.reduce((a, s) => a + s.casos, 0);
+    $("#estSemTotal").textContent = `${tot} en 8 semanas`;
+    $("#estSemanas").innerHTML = d.semanas.map((s, i) => {
+      const f = new Date(s.semana + "T12:00:00");
+      return `<div class="col"><div class="barra-g ${s.casos ? "" : "cero"}" data-v="${s.casos} caso${s.casos === 1 ? "" : "s"} · ${s.resueltos} resuelto${s.resueltos === 1 ? "" : "s"}" style="height:${s.casos ? Math.max(8, s.casos / max * 100) : 3}%;animation-delay:${i * 40}ms"></div><small>${f.toLocaleDateString("es", { day: "numeric", month: "short" })}</small></div>`;
+    }).join("");
+    $("#estAlertas").innerHTML = d.alertas.length ? d.alertas.map(a => `<div class="alerta-est"><div class="ic">${ico("alerta")}</div><div><b>${esc(a.equipo)}</b>
+      <small>${a.casos} casos · ${a.veces} de ${esc(a.tipo.toLowerCase())}. Revisa la causa raíz y programa una revisión preventiva.</small></div></div>`).join("")
+      : `<p class="tenue-p">${ico("check")} Ningún equipo tiene fallas repetidas.</p>`;
+  } catch (e) { if (e.message !== "sesion") avisar("No se pudieron cargar las estadísticas: " + e.message, "error"); }
+}
+
 function actualizarCuenta(n) { const c = $("#cuentaAbiertos"); c.hidden = !n; c.textContent = n; }
 $("#refrescarEstado").onclick = () => revisarServidor().then(() => avisar("Estado actualizado.", "ok", 2000));
 $("#heroPlaca").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { placaPendiente = true; $("#archivoImg").click(); }, 150); };
+$("#heroDisplay").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { placaPendiente = "display"; $("#archivoImg").click(); }, 150); };
 
 /* ============================================================
    Diagnóstico (chat)
@@ -742,12 +795,18 @@ async function adjuntarImagen(archivo) {
   if (!archivo || !archivo.type.startsWith("image/")) { avisar("Solo se pueden adjuntar imágenes (JPG o PNG).", "aviso-a"); return; }
   try { pendienteImg = await reducirImagen(archivo); } catch (e) { avisar("No pude abrir esa imagen. Prueba con una foto JPG o PNG.", "error"); return; }
   $("#previa img").src = pendienteImg; $("#previa").hidden = false;
-  if (placaPendiente) { placaPendiente = false; marcarModo("especificaciones"); }
+  if (placaPendiente) { marcarModo(placaPendiente === "display" ? "display" : "especificaciones"); placaPendiente = false; }
   if (servidor.ollama && !servidor.vision) avisar("El servidor no tiene modelo de visión instalado; la foto no se podrá analizar.", "aviso-a", 6000);
   actualizarEnviar(); entrada.focus();
 }
-function marcarModo(m) { modoImagen = m; const b = $("#modoEspecs"); b.classList.toggle("on", m === "especificaciones"); b.innerHTML = ico(m === "especificaciones" ? "check" : "hoja") + "Leer especificaciones"; }
+function marcarModo(m) {
+  modoImagen = m;
+  const e = $("#modoEspecs"), d = $("#modoDisplay");
+  e.classList.toggle("on", m === "especificaciones"); e.innerHTML = ico(m === "especificaciones" ? "check" : "hoja") + "Leer placa";
+  d.classList.toggle("on", m === "display"); d.innerHTML = ico(m === "display" ? "check" : "alerta") + "Leer código de falla";
+}
 $("#modoEspecs").onclick = () => marcarModo(modoImagen === "especificaciones" ? "auto" : "especificaciones");
+$("#modoDisplay").onclick = () => marcarModo(modoImagen === "display" ? "auto" : "display");
 function quitarImagen() { marcarModo("auto"); pendienteImg = null; $("#previa").hidden = true; $("#previa img").removeAttribute("src"); actualizarEnviar(); }
 $("#btnAdjuntar").onclick = () => $("#archivoImg").click();
 $("#archivoImg").onchange = e => { adjuntarImagen(e.target.files[0]); e.target.value = ""; };

@@ -230,6 +230,31 @@ def equipo_para_imagenes(*textos):
     return " ".join(partes + [nombre_tipo])[:80]
 
 
+def marca_modelo(texto):
+    """'Yaskawa GA500', 'Schneider ATV320', 'WEG' o '' (para estadísticas)."""
+    texto = re.sub(r"\b(yas+ha+wa|yaskaua|yazkawa|yaskwa)\b", "Yaskawa", texto or "", flags=re.I)
+    marcas = [m.group(0).strip() for m in re.finditer(rf"\b{MARCAS}\b", texto, re.I)
+              if m.group(0).strip().lower() not in ("nema", "iec", "regal", "reliance", "marathon", "delta", "vfd", "vlt")]
+    modelos = [m for m in re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto.upper())
+               if not re.fullmatch(r"\d+(V|HP|KW|A|HZ|RPM|VAC|VDC)?", m, re.I)]
+    marca = marcas[0] if marcas else ""
+    modelo = modelos[0] if modelos else ""
+    if marca and modelo and modelo.lower() in marca.lower():
+        modelo = ""
+    sueltos = {"atv": "Schneider", "altivar": "Schneider", "acs": "ABB", "powerflex": "Allen-Bradley", "fc": "Danfoss",
+               "sinamics": "Siemens", "g120": "Siemens", "v20": "Siemens", "micromaster": "Siemens", "cfw": "WEG",
+               "ga500": "Yaskawa", "ga700": "Yaskawa", "a1000": "Yaskawa", "v1000": "Yaskawa", "fr-": "Mitsubishi"}
+    for pref, fab in sueltos.items():
+        if marca.lower().startswith(pref):   # el "marca" encontrado era en realidad un modelo (ATV320, ACS580…)
+            marca, modelo = fab, modelo or marcas[0]
+            break
+    if marca.lower() in ("abb", "weg", "sew", "teco", "lsis"):
+        marca = marca.upper()
+    elif marca.islower():
+        marca = marca.capitalize()
+    return " ".join(x for x in (marca, modelo) if x)[:40]
+
+
 def _es_foto_del_equipo(r, consulta):
     texto = " ".join(str(r.get(k) or "") for k in ("title", "url", "image", "description")).lower()
     if _DESCARTAR.search(texto):

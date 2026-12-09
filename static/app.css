@@ -612,3 +612,30 @@ a.fuente:hover { border-color: var(--acento); color: var(--acento); }
 .datos-orden summary { cursor: pointer; font-size: .88em; font-weight: 600; padding: .3rem 0 .6rem; }
 .datos-orden summary small { color: var(--suave); font-weight: 400; }
 @media (max-width: 860px) { #totalActividad { display: none; } }
+
+/* ---------- Modos de foto (placa / código de falla) ---------- */
+.modos-foto { display: flex; flex-wrap: wrap; gap: .35rem; }
+
+/* ---------- Estadísticas ---------- */
+.rejilla-est { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+.hallazgos { margin-bottom: 1.2rem; }
+.hallazgos ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .35rem; }
+.hallazgos li p { margin: 0; }
+.barras-h { display: grid; gap: .55rem; }
+.fila-bh { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr) 2.2rem; align-items: center; gap: .7rem; padding: .15rem 0; border-radius: 6px; }
+.fila-bh:hover { background: var(--superficie-2); }
+.fila-bh .nom { font-size: .88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila-bh .pista { height: 12px; }
+.fila-bh .pista i { display: block; height: 100%; border-radius: 2px 4px 4px 2px; background: var(--primario); transform-origin: left; animation: crecer-h .6s cubic-bezier(.2, .8, .2, 1) both; }
+.fila-bh b { font-size: .88em; text-align: right; font-variant-numeric: tabular-nums; }
+@keyframes crecer-h { from { transform: scaleX(0); } }
+.tenue-p { color: var(--suave); font-size: .9em; margin: .2rem 0; display: flex; gap: .4rem; align-items: center; }
+.tenue-p svg { width: 1rem; height: 1rem; color: var(--ok); }
+.alerta-est { display: flex; gap: .75rem; align-items: flex-start; padding: .65rem 0; border-bottom: 1px dashed var(--borde); }
+.alerta-est:last-child { border-bottom: 0; }
+.alerta-est .ic { width: 2rem; height: 2rem; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--aviso-suave); color: var(--aviso); }
+.alerta-est .ic svg { width: 1rem; height: 1rem; }
+.alerta-est b { display: block; font-size: .95em; }
+.alerta-est small { color: var(--suave); }
+#estSemanas { height: 150px; }
+@media (max-width: 900px) { .rejilla-est { grid-template-columns: minmax(0, 1fr); } .fila-bh { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) 2rem; } }

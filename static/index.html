@@ -107,6 +107,7 @@
     <a class="nav-item" href="#/diagnostico" data-v="diagnostico"><span data-i="chat"></span>Diagnóstico</a>
     <a class="nav-item" href="#/casos" data-v="casos"><span data-i="casos"></span>Casos<span class="cuenta" id="cuentaAbiertos" hidden></span></a>
     <a class="nav-item" href="#/hojas" data-v="hojas"><span data-i="hoja"></span>Hojas de mantenimiento</a>
+    <a class="nav-item" href="#/estadisticas" data-v="estadisticas"><span data-i="actividad"></span>Estadísticas</a>
     <div class="nav-sec">Base de conocimiento</div>
     <a class="nav-item" href="#/manuales" data-v="manuales"><span data-i="libro"></span>Manuales</a>
     <div class="nav-sec solo-admin">Administración</div>
@@ -150,6 +151,7 @@
             <div class="acciones-hero">
               <a class="btn blanco" href="#/diagnostico/nuevo"><span data-i="mas"></span>Nuevo diagnóstico</a>
               <button class="btn" id="heroPlaca"><span data-i="camara"></span>Leer placa de un motor</button>
+              <button class="btn" id="heroDisplay"><span data-i="alerta"></span>Leer código del display</button>
             </div>
           </div>
           <div class="kpis">
@@ -198,7 +200,8 @@
           <div id="pie">
             <div class="caja">
               <div id="previa" hidden><div class="previa-img"><img alt="Imagen adjunta"><button class="x" id="quitarImg" title="Quitar imagen" data-i="x"></button></div>
-                <button class="accion" id="modoEspecs" title="Leer la placa de la foto y darte la lista de especificaciones en orden"><span data-i="hoja"></span>Leer especificaciones</button></div>
+                <div class="modos-foto"><button class="accion" id="modoEspecs" title="Leer la placa: especificaciones, cálculos y parámetros sugeridos para el variador"><span data-i="hoja"></span>Leer placa</button>
+                <button class="accion" id="modoDisplay" title="Leer el código de falla de la pantalla del variador y decirte qué hacer"><span data-i="alerta"></span>Leer código de falla</button></div></div>
               <textarea id="entrada" rows="1" placeholder="Describe la falla del variador o del motor…"></textarea>
               <div class="barra-caja">
                 <button class="boton-r" id="btnAdjuntar" title="Adjuntar foto (código de falla, placa o daño)" data-i="clip"></button>
@@ -213,6 +216,30 @@
             <div class="nota-chat">Es una ayuda: verifica cada paso, desenergiza y aplica bloqueo y etiquetado antes de medir o abrir equipos.</div>
           </div>
           <div id="soltar"><span data-i="imagen"></span>Suelta la imagen aquí</div>
+        </div>
+      </section>
+
+      <!-- ESTADÍSTICAS -->
+      <section class="vista" id="vEstadisticas" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Estadísticas</h1><p>Qué falla más, qué equipos fallan más y cuánto se tarda en resolver.</p></div>
+            <div class="segmento solo-admin" id="alcanceEst"><button data-v="mios" class="on">Mis casos</button><button data-v="todos">Toda la planta</button></div></div>
+          <div class="kpis">
+            <div class="panel kpi"><div class="ic" data-i="casos"></div><div><b data-est="total">0</b><small>Casos registrados</small></div></div>
+            <div class="panel kpi"><div class="ic" data-i="resuelto"></div><div><b data-est="tasa">0</b><small>% resueltos</small></div></div>
+            <div class="panel kpi"><div class="ic" data-i="reloj"></div><div><b data-est="mediana">—</b><small>Tiempo típico de solución</small></div></div>
+            <div class="panel kpi"><div class="ic" data-i="hoja"></div><div><b data-est="hojas">0</b><small>Hojas de mantenimiento</small></div></div>
+          </div>
+          <div id="estVacio" hidden></div>
+          <div id="estCuerpo">
+            <div class="panel hallazgos" id="estHallazgos"></div>
+            <div class="rejilla-est">
+              <div class="panel"><div class="panel-cab"><h3><span data-i="alerta"></span>Fallas más repetidas</h3></div><div class="panel-cuerpo" id="estTipos"></div></div>
+              <div class="panel"><div class="panel-cab"><h3><span data-i="cpu"></span>Equipos con más casos</h3></div><div class="panel-cuerpo" id="estEquipos"></div></div>
+              <div class="panel"><div class="panel-cab"><h3><span data-i="actividad"></span>Casos por semana</h3><small class="tenue" id="estSemTotal"></small></div><div class="panel-cuerpo"><div class="grafica" id="estSemanas"></div></div></div>
+              <div class="panel"><div class="panel-cab"><h3><span data-i="reloj"></span>Alertas de fallas repetidas</h3></div><div class="panel-cuerpo" id="estAlertas"></div></div>
+            </div>
+          </div>
         </div>
       </section>
 
