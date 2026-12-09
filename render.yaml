@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: volta-ia
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/estado
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ZONA_HORARIA
+        value: America/Tegucigalpa

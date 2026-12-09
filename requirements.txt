@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+requests
+pdfplumber
+ddgs
+beautifulsoup4
+edge-tts
+tzdata
+psycopg[binary]
+psycopg-pool
+numpy

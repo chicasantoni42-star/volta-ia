@@ -1,0 +1,216 @@
+"""Búsqueda en internet: varias consultas en DuckDuckGo, lectura de páginas y PDF de cualquier sitio, e imágenes del equipo.
+Lo que se lee se guarda en la base para responder más rápido la próxima vez."""
+import concurrent.futures as cf
+import io
+import re
+import time
+import urllib.parse
+import urllib.robotparser
+
+import requests
+
+import kb
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 VoltaIA/2.0"
+# Solo se saltan sitios cuyo contenido no se puede leer como texto (videos y redes sociales)
+SIN_TEXTO = ("youtube.", "youtu.be", "tiktok.", "instagram.", "facebook.", "pinterest.", "twitter.com", "x.com/")
+_robots, _cache, _cache_img = {}, {}, {}
+
+MARCAS = r"(schneider|altivar|atv\s?\d+\w*|abb|acs\s?\d+\w*|allen[- ]bradley|powerflex\s?\d*\w*|rockwell|danfoss|vlt|fc\s?\d{3}|siemens|" \
+         r"sinamics|g120\w*|v20|micromaster|yaskawa|ga500|ga700|a1000|v1000|weg|cfw\s?\d+\w*|baldor|reliance|simotics|delta|vfd\s?\w*|" \
+         r"mitsubishi|fr-\w+|toshiba|fuji|omron|lenze|sew|nidec|hitachi|invertek|eaton|ls\s?electric|lsis|kollmorgen|teco|marathon|" \
+         r"leeson|wegmotor|regal|nema|iec)"
+PALABRAS_EQUIPO = r"(variador|vfd|drive|inversor|convertidor|motor|servomotor|arrancador)"
+
+
+def _permitido(url):
+    p = urllib.parse.urlparse(url)
+    base = f"{p.scheme}://{p.netloc}"
+    if base not in _robots:
+        rp = urllib.robotparser.RobotFileParser()
+        try:
+            r = requests.get(base + "/robots.txt", headers={"User-Agent": UA}, timeout=4)
+            rp.parse(r.text.splitlines() if r.ok else [])
+        except requests.RequestException:
+            rp.parse([])
+        _robots[base] = rp
+    return _robots[base].can_fetch(UA, url)
+
+
+def _texto_html(html):
+    from bs4 import BeautifulSoup
+
+    sopa = BeautifulSoup(html, "html.parser")
+    for t in sopa(["script", "style", "nav", "header", "footer", "aside", "form", "noscript", "iframe", "svg"]):
+        t.decompose()
+    titulo = sopa.title.get_text(strip=True) if sopa.title else ""
+    lineas, vistas = [], set()
+    for linea in sopa.get_text("\n").splitlines():
+        l = " ".join(linea.split())
+        if len(l) >= 25 and l not in vistas:
+            vistas.add(l)
+            lineas.append(l)
+    return titulo, "\n".join(lineas)
+
+
+def _texto_pdf(datos, max_paginas=60):
+    import pdfplumber
+
+    partes = []
+    with pdfplumber.open(io.BytesIO(datos)) as pdf:
+        for p in pdf.pages[:max_paginas]:
+            try:
+                partes.append(p.extract_text() or "")
+            except Exception:
+                continue
+    texto = "\n".join(partes)
+    lineas = [" ".join(l.split()) for l in texto.splitlines()]
+    return "\n".join(l for l in lineas if len(l) >= 15)
+
+
+def _lo_relevante(texto, consulta, n=1600):
+    """Se queda con los párrafos que más se parecen a la consulta."""
+    raices, codigos = kb.terminos(consulta)
+    claves = raices + [c.lower() for c in codigos]
+    parrafos = [p for p in texto.split("\n") if len(p) > 30]
+    puntuados = sorted(parrafos, key=lambda p: -sum(kb.normalizar(p).count(c) for c in claves))
+    elegidos, total = [], 0
+    for p in puntuados[:14]:
+        if total + len(p) > n:
+            break
+        elegidos.append(p)
+        total += len(p)
+    orden = {p: i for i, p in enumerate(parrafos)}
+    return "\n".join(sorted(elegidos, key=lambda p: orden.get(p, 0)))
+
+
+def _ddgs():
+    try:
+        from ddgs import DDGS
+    except ImportError:
+        from duckduckgo_search import DDGS
+    return DDGS()
+
+
+def _resultados(consulta, n):
+    try:
+        with _ddgs() as d:
+            return list(d.text(consulta, max_results=n) or [])
+    except Exception:
+        return []
+
+
+def _leer(item, consulta):
+    """Abre la página o el PDF y se queda con lo relevante. Devuelve el item actualizado o None."""
+    url = item["url"]
+    try:
+        if not _permitido(url):
+            return None
+        r = requests.get(url, headers={"User-Agent": UA}, timeout=8, stream=True)
+        if not r.ok:
+            return None
+        tipo = r.headers.get("Content-Type", "").lower()
+        datos = r.raw.read(15_000_000, decode_content=True)
+        if "pdf" in tipo or url.lower().split("?")[0].endswith(".pdf") or datos[:5] == b"%PDF-":
+            titulo, texto = "", _texto_pdf(datos)
+        elif "html" in tipo or "text" in tipo:
+            titulo, texto = _texto_html(datos.decode(r.encoding or "utf-8", errors="replace"))
+        else:
+            return None
+        relevante = _lo_relevante(texto, consulta)
+        if len(relevante) < 200:
+            return None
+        item = item | {"texto": relevante, "leida": True, "titulo": titulo or item["titulo"]}
+        try:
+            kb.guardar_web(item["titulo"], url, texto[:30000])
+        except Exception:
+            pass
+        return item
+    except Exception:
+        return None
+
+
+def consultas(texto, idioma="es"):
+    """Arma varias búsquedas distintas para encontrar más tipos de sitios (fabricantes, foros, PDF, distribuidores)."""
+    base = " ".join(texto.split())[:160]
+    codigo = " ".join(re.findall(r"\b[A-Z]{2,5}\d{0,3}\b|\b[A-Z]?\d{3,5}\b", texto)[:3])
+    marca = " ".join(m.group(0) for m in re.finditer(MARCAS, texto, re.I))[:60]
+    lista = [f"{base} causa solución" if idioma == "es" else f"{base} cause solution",
+             f"{marca} {codigo} fault code troubleshooting".strip() if (marca or codigo) else f"{base} troubleshooting",
+             f"{marca} {codigo} manual pdf".strip() if marca else f"{base} manual pdf"]
+    return list(dict.fromkeys(" ".join(q.split()) for q in lista if q.strip()))
+
+
+def buscar(consulta, resultados=6, paginas=3, idioma="es"):
+    """Devuelve [{titulo, url, texto}] de varios sitios de internet. Nunca lanza error: si falla, devuelve []."""
+    clave = (consulta.lower().strip(), idioma)
+    if clave in _cache and time.time() - _cache[clave][0] < 3600:
+        return _cache[clave][1]
+    qs = consultas(consulta, idioma)
+    with cf.ThreadPoolExecutor(len(qs)) as ex:
+        crudos = [r for lista in ex.map(lambda q: _resultados(q, 8), qs) for r in lista]
+    vistos, candidatos, dominios = set(), [], {}
+    for r in crudos:
+        url = r.get("href") or r.get("url") or ""
+        if not url.startswith("http") or any(b in url.lower() for b in SIN_TEXTO):
+            continue
+        limpia = url.split("#")[0]
+        dominio = urllib.parse.urlparse(limpia).netloc.replace("www.", "")
+        if limpia in vistos or dominios.get(dominio, 0) >= 2:  # variedad: máximo 2 resultados por sitio
+            continue
+        vistos.add(limpia)
+        dominios[dominio] = dominios.get(dominio, 0) + 1
+        candidatos.append({"titulo": r.get("title", url), "url": limpia, "texto": r.get("body", ""), "sitio": dominio})
+    # Se leen a fondo las primeras páginas (en paralelo); las demás quedan con el resumen del buscador
+    a_leer = candidatos[:paginas + 2]
+    with cf.ThreadPoolExecutor(max(1, len(a_leer))) as ex:
+        leidas = list(ex.map(lambda it: _leer(it, consulta), a_leer))
+    salida = [l for l in leidas if l][:paginas]
+    for c in candidatos:
+        if len(salida) >= resultados:
+            break
+        if c["texto"] and all(c["url"] != s["url"] for s in salida):
+            salida.append(c)
+    _cache[clave] = (time.time(), salida)
+    return salida
+
+
+def equipo_para_imagenes(*textos):
+    """Saca marca y modelo del texto para buscar fotos del equipo. Devuelve '' si no hay suficiente información."""
+    texto = " ".join(t for t in textos if t)
+    marcas = [m.group(0) for m in re.finditer(MARCAS, texto, re.I)]
+    modelos = re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto)
+    tipo = re.search(PALABRAS_EQUIPO, texto, re.I)
+    partes = list(dict.fromkeys([m.strip() for m in marcas[:2]] + modelos[:2]))
+    if not partes:
+        return ""
+    if tipo and not any(tipo.group(0).lower() in p.lower() for p in partes):
+        partes.append({"variador": "variador de frecuencia", "vfd": "variador de frecuencia", "drive": "variador de frecuencia",
+                       "inversor": "variador de frecuencia"}.get(tipo.group(0).lower(), tipo.group(0)))
+    return " ".join(partes)[:80]
+
+
+def imagenes(consulta, n=6):
+    """Fotos de referencia del equipo (DuckDuckGo Imágenes). Nunca lanza error: si falla, devuelve []."""
+    clave = consulta.lower().strip()
+    if not clave:
+        return []
+    if clave in _cache_img and time.time() - _cache_img[clave][0] < 6 * 3600:
+        return _cache_img[clave][1]
+    try:
+        with _ddgs() as d:
+            crudos = list(d.images(consulta, max_results=n * 2, safesearch="moderate") or [])
+    except Exception:
+        return []
+    salida, vistas = [], set()
+    for r in crudos:
+        mini, grande, fuente = r.get("thumbnail") or "", r.get("image") or "", r.get("url") or ""
+        if not mini.startswith("https://") or not grande.startswith("http") or grande in vistas:
+            continue
+        vistas.add(grande)
+        salida.append({"titulo": (r.get("title") or "")[:120], "miniatura": mini, "imagen": grande, "url": fuente,
+                       "sitio": urllib.parse.urlparse(fuente).netloc.replace("www.", "")})
+        if len(salida) >= n:
+            break
+    _cache_img[clave] = (time.time(), salida)
+    return salida

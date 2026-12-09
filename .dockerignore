@@ -1,0 +1,7 @@
+asistente.db*
+imagenes/
+manuales/**/*.pdf
+__pycache__/
+*.bat
+config.json
+.cache_manuales.json

@@ -1,0 +1,17 @@
+{
+  "name": "Volta IA · Asistente de Variadores y Motores",
+  "short_name": "Volta IA",
+  "description": "Diagnóstico de fallas de variadores de frecuencia y motores industriales con inteligencia artificial.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
+  "icons": [
+    { "src": "/static/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icono-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

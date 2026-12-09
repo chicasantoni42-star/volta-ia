@@ -1,0 +1,1246 @@
+/* ============================================================
+   Volta IA · Asistente de Variadores y Motores
+   App: acceso, navegación, panel, diagnóstico (chat), casos,
+   hojas, manuales, usuarios y ajustes.
+   ============================================================ */
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const leer = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- Íconos (trazos estilo Lucide) ---------- */
+const ICONOS = {
+  inicio: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
+  casos: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+  hoja: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+  libro: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z"/><path d="M6.5 17A2.5 2.5 0 0 0 4 19.5 2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+  usuarios: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  usuario: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  ajustes: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  salir: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>',
+  buscar: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>',
+  parar: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  enviar: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  globo: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  volumen: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  copiar: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  basura: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  luna: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  abajo: '<path d="m6 9 6 6 6-6"/>',
+  derecha: '<path d="m9 18 6-6-6-6"/>',
+  escudo: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  rayo: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+  engrane: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  imagen: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  camara: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  subir: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+  descargar: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  ojo: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  ojoNo: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/>',
+  candado: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  llave: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  imprimir: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  externo: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  recargar: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
+  reloj: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  actividad: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  resuelto: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  lapiz: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  bloquear: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  base: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
+  ondas: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
+};
+function ico(n, extra = "") { return `<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ""}</svg>`; }
+function pintarIconos(raiz = document) {
+  for (const el of $$("[data-i]", raiz)) {
+    if (el.dataset.ok) continue;
+    el.dataset.ok = "1";
+    if (el.tagName === "SPAN" && !el.childNodes.length) el.outerHTML = ico(el.dataset.i);
+    else el.insertAdjacentHTML("afterbegin", ico(el.dataset.i));
+  }
+}
+
+/* ---------- Avisos y ventanas ---------- */
+function avisar(texto, tipo = "info", ms = 4000) {
+  const iconos = { info: "info", ok: "resuelto", error: "alerta", "aviso-a": "alerta" };
+  const a = document.createElement("div"); a.className = "aviso " + tipo;
+  a.innerHTML = ico(iconos[tipo] || "info") + `<div>${esc(texto)}</div>`;
+  $("#avisos").appendChild(a);
+  setTimeout(() => { a.classList.add("sale"); setTimeout(() => a.remove(), 300); }, ms);
+}
+
+/** Ventana genérica. botones: [{txt, clase, valor, icono}]. alEnviar(datos) puede lanzar Error para mostrarlo sin cerrar. */
+let dialogoAbierto = null;
+function dialogo({ icono = "info", tono = "", titulo = "", html = "", botones = [{ txt: "Entendido", clase: "primario", valor: true }], fijo = false, alEnviar = null, ancho = "" }) {
+  return new Promise(resolver => {
+    const m = $("#modal"), v = $(".ventana", m);
+    v.style.width = ancho || "";
+    $("[data-ic]", m).className = "ic-v " + tono; $("[data-ic]", m).innerHTML = ico(icono);
+    $("[data-titulo]", m).textContent = titulo;
+    $("[data-cuerpo]", m).innerHTML = html;
+    const pie = $("[data-pie]", m); pie.innerHTML = ""; pie.hidden = !botones.length;
+    const cerrar = valor => { m.classList.remove("abierto"); dialogoAbierto = null; resolver(valor); };
+    const form = $("form", m);
+    const datosForm = () => form ? Object.fromEntries(new FormData(form)) : {};
+    const enviar = async (valor, btn) => {
+      if (!alEnviar || valor === false || valor === null) return cerrar(valor === null ? false : valor);
+      if (form && !form.reportValidity()) return;
+      const err = $(".error-txt", m); if (err) err.textContent = "";
+      const original = btn?.innerHTML; if (btn) { btn.disabled = true; btn.innerHTML = '<span class="girar"></span>'; }
+      try { const r = await alEnviar(datosForm(), valor); cerrar(r ?? valor); }
+      catch (e) { if (e.message) { if (err) err.textContent = e.message; else avisar(e.message, "error"); } if (btn) { btn.disabled = false; btn.innerHTML = original; } }
+    };
+    for (const b of botones) {
+      const el = document.createElement("button"); el.className = "btn " + (b.clase || "");
+      el.innerHTML = (b.icono ? ico(b.icono) : "") + esc(b.txt);
+      el.onclick = e => { e.preventDefault(); enviar(b.valor, el); };
+      pie.appendChild(el);
+    }
+    if (form) form.onsubmit = e => { e.preventDefault(); const p = botones.find(b => b.clase?.includes("primario")); enviar(p ? p.valor : true, $(".btn.primario", pie)); };
+    m.onclick = e => { if (e.target === m && !fijo) cerrar(false); };
+    dialogoAbierto = { cerrar, fijo };
+    pintarIconos(m);
+    m.classList.add("abierto");
+    setTimeout(() => ($("input:not([type=hidden]):not([readonly]), select, textarea", m) || $(".btn.primario", pie))?.focus(), 60);
+  });
+}
+const confirmar = (titulo, texto, txtSi = "Sí, continuar", peligro = false) => dialogo({
+  icono: peligro ? "alerta" : "info", tono: peligro ? "peligro" : "", titulo, html: `<p>${texto}</p>`,
+  botones: [{ txt: "Cancelar", valor: false }, { txt: txtSi, clase: peligro ? "peligro-lleno" : "primario", valor: true }],
+});
+
+/* ---------- Red ---------- */
+async function api(ruta, op = {}) {
+  const r = await fetch(ruta, { credentials: "same-origin", ...op });
+  if (r.status === 401) {
+    let d = ""; try { d = (await r.clone().json()).detail; } catch (e) {}
+    if (d === "sesion") { sesionTerminada(); throw new Error("sesion"); }
+  }
+  if (!r.ok) { let d = ""; try { d = (await r.json()).detail; } catch (e) {} const err = new Error(typeof d === "string" && d ? d : "Error " + r.status); err.status = r.status; throw err; }
+  return r;
+}
+const json = (ruta, metodo = "POST", datos = {}) => api(ruta, { method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) }).then(r => r.json());
+
+/* ---------- Tiempo ---------- */
+function fecha(s) { return s ? new Date(s.replace(" ", "T")) : null; }
+function hace(s) {
+  const d = fecha(s); if (!d) return "—";
+  const seg = (Date.now() - d) / 1000;
+  if (seg < 60) return "hace un momento";
+  if (seg < 3600) return `hace ${Math.floor(seg / 60)} min`;
+  if (seg < 86400) return `hace ${Math.floor(seg / 3600)} h`;
+  if (seg < 172800) return "ayer";
+  if (seg < 604800) return `hace ${Math.floor(seg / 86400)} días`;
+  return d.toLocaleDateString("es", { day: "numeric", month: "short", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+}
+function fechaCorta(s) { const d = fecha(s); return d ? d.toLocaleDateString("es", { day: "2-digit", month: "short", year: "numeric" }) + " · " + d.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) : "—"; }
+function iniciales(n) { return (n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase(); }
+
+/* ============================================================
+   Ajustes locales: tema, letra, idioma
+   ============================================================ */
+const mq = matchMedia("(prefers-color-scheme: dark)");
+const idioma = () => leer("idioma", "es");
+function marcar(sel, valor) { $$(sel + " button").forEach(b => b.classList.toggle("on", b.dataset.v === String(valor))); }
+function aplicarTema() {
+  const t = leer("tema", "sistema"), real = t === "sistema" ? (mq.matches ? "oscuro" : "claro") : t;
+  document.documentElement.dataset.tema = real; marcar("#temas", t);
+  $("#btnTema").innerHTML = ico(real === "oscuro" ? "sol" : "luna");
+  $("meta[name=theme-color]").content = real === "oscuro" ? "#0b0b0c" : "#fafafa";
+}
+function aplicarLetra() { const l = leer("letra", "15"); document.documentElement.style.setProperty("--letra", l + "px"); marcar("#letras", l); }
+function aplicarIdioma() { marcar("#idiomas", idioma()); llenarVoces(); }
+$$("#temas button").forEach(b => b.onclick = () => { guardar("tema", b.dataset.v); aplicarTema(); });
+$$("#letras button").forEach(b => b.onclick = () => { guardar("letra", b.dataset.v); aplicarLetra(); });
+$$("#idiomas button").forEach(b => b.onclick = () => { guardar("idioma", b.dataset.v); detenerVoz(); aplicarIdioma(); });
+$$("#velocidades button").forEach(b => b.onclick = () => { guardar("velocidad", b.dataset.v); marcar("#velocidades", b.dataset.v); });
+$("#btnTema").onclick = () => { guardar("tema", document.documentElement.dataset.tema === "oscuro" ? "claro" : "oscuro"); aplicarTema(); };
+mq.addEventListener?.("change", aplicarTema);
+
+/* ---------- Leer respuestas en voz alta ---------- */
+const sintesis = window.speechSynthesis || null;
+let botonHablando = null;
+const LATAM = ["es-419", "es-MX", "es-US", "es-CO", "es-AR", "es-CL", "es-PE", "es-HN", "es-GT", "es-CR", "es-VE", "es-EC", "es-DO", "es-PR", "es-UY", "es-PA", "es-NI", "es-SV", "es-BO", "es-PY"];
+function vocesDe(id) {
+  if (!sintesis) return [];
+  const pref = id === "en" ? ["en-US"] : LATAM, base = id === "en" ? "en" : "es";
+  const puntos = v => {
+    const l = v.lang.replace("_", "-"); let p = pref.indexOf(l);
+    p = p >= 0 ? 100 - p : (l.toLowerCase().startsWith(base) ? (l === "es-ES" ? 5 : 20) : -1);
+    return p < 0 ? -1 : p + (/natural|online|neural|google/i.test(v.name) ? 50 : 0);
+  };
+  return sintesis.getVoices().filter(v => puntos(v) >= 0).sort((a, b) => puntos(b) - puntos(a));
+}
+function vozDispositivo(nombre) { const lista = vocesDe(idioma()); return lista.find(v => v.name === nombre) || lista[0] || null; }
+let vocesNaturales = { disponible: false, voces: {} };
+async function cargarVoces() { try { vocesNaturales = await (await api("/api/voces")).json(); } catch (e) { vocesNaturales = { disponible: false, voces: {} }; } llenarVoces(); }
+function llenarVoces() {
+  const sel = $("#selVoz"), elegida = leer("voz_" + idioma(), ""), naturales = vocesNaturales.disponible ? (vocesNaturales.voces[idioma()] || []) : [];
+  sel.innerHTML = ""; sel.disabled = false;
+  if (naturales.length) {
+    const g = document.createElement("optgroup"); g.label = "Voces naturales (recomendado)";
+    naturales.forEach(([id, nombre], i) => g.appendChild(new Option(nombre, "n:" + id, false, elegida === "n:" + id || (!elegida && i === 0))));
+    sel.appendChild(g);
+  }
+  const lista = vocesDe(idioma());
+  if (lista.length) {
+    const g = document.createElement("optgroup"); g.label = "Voces del dispositivo";
+    lista.forEach(v => g.appendChild(new Option(`${v.name} · ${v.lang}`, "d:" + v.name, false, elegida === "d:" + v.name)));
+    sel.appendChild(g);
+  }
+  if (!sel.options.length) { sel.add(new Option("No hay voces disponibles en este dispositivo", "")); sel.disabled = true; }
+}
+$("#selVoz").onchange = e => guardar("voz_" + idioma(), e.target.value);
+sintesis?.addEventListener?.("voiceschanged", llenarVoces);
+function textoParaVoz(t) {
+  return t.replace(/```[\s\S]*?```/g, " ").replace(/⚠️[^\n]*/g, "").replace(/\[(M|W)\d{1,2}\]/g, "")
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, "$1").replace(/[*_`#>|]/g, "").replace(/^\s*[-•]\s+/gm, "")
+    .replace(/^\s*(\d+)[.)]\s+/gm, (m, n) => (idioma() === "en" ? "Step " : "Paso ") + n + ": ")
+    .replace(/[\[\]]/g, "").replace(/:\s*\n/g, ": ").replace(/\n+/g, ". ").replace(/\s+([.,;:!?])/g, "$1").replace(/([.!?;:])\s*\./g, "$1").replace(/\s+/g, " ").trim();
+}
+function trozos(t) {
+  const frases = t.match(/[^.!?;]+[.!?;]*/g) || [t], salida = []; let actual = "";
+  for (const f of frases) { if ((actual + f).length > 220 && actual) { salida.push(actual.trim()); actual = ""; } actual += f; }
+  if (actual.trim()) salida.push(actual.trim());
+  return salida;
+}
+function marcarBoton(btn, on) { if (!btn) return; btn.classList.toggle("on", on); btn.innerHTML = on ? ico("parar") + "Detener" : (btn.dataset.etq || ico("volumen") + "Escuchar"); }
+const reproductor = new Audio();
+const SILENCIO = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+let tokenVoz = 0;
+function detenerVoz() { tokenVoz++; sintesis?.cancel(); try { reproductor.pause(); } catch (e) {} marcarBoton(botonHablando, false); botonHablando = null; }
+function agrupar(partes, max = 380) {
+  const salida = []; let actual = "";
+  for (const p of partes) { if ((actual + " " + p).length > max && actual) { salida.push(actual); actual = ""; } actual = (actual + " " + p).trim(); }
+  if (actual) salida.push(actual);
+  return salida;
+}
+async function pedirAudio(texto, voz) {
+  const r = await api("/api/voz", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, voz, velocidad: parseFloat(leer("velocidad", "1")) }) });
+  return URL.createObjectURL(await r.blob());
+}
+async function hablarNatural(partes, voz, btn, token) {
+  let siguiente = pedirAudio(partes[0], voz);
+  for (let i = 0; i < partes.length; i++) {
+    let url;
+    try { url = await siguiente; } catch (e) { if (i === 0) throw e; break; }
+    if (token !== tokenVoz) { URL.revokeObjectURL(url); return; }
+    siguiente = i + 1 < partes.length ? pedirAudio(partes[i + 1], voz) : null;
+    siguiente?.catch(() => {});
+    await new Promise(ok => { reproductor.onended = reproductor.onerror = ok; reproductor.src = url; reproductor.play().catch(ok); });
+    URL.revokeObjectURL(url);
+    if (token !== tokenVoz) return;
+  }
+  if (token === tokenVoz) { marcarBoton(btn, false); botonHablando = null; }
+}
+function hablarDispositivo(texto, btn, nombre, token) {
+  if (!sintesis) { avisar("Este navegador no puede leer en voz alta.", "aviso-a"); marcarBoton(btn, false); botonHablando = null; return; }
+  const voz = vozDispositivo(nombre), lang = voz ? voz.lang : (idioma() === "en" ? "en-US" : "es-MX"), vel = parseFloat(leer("velocidad", "1"));
+  const partes = trozos(texto);
+  partes.forEach((p, i) => {
+    const u = new SpeechSynthesisUtterance(p); u.lang = lang; u.rate = vel; if (voz) u.voice = voz;
+    if (i === partes.length - 1) u.onend = () => { if (token === tokenVoz) { marcarBoton(btn, false); botonHablando = null; } };
+    sintesis.speak(u);
+  });
+}
+function hablar(texto, btn) {
+  if (btn && botonHablando === btn) { detenerVoz(); return; }
+  detenerVoz();
+  const limpio = textoParaVoz(texto); if (!limpio) return;
+  const elegida = leer("voz_" + idioma(), ""), token = tokenVoz;
+  botonHablando = btn; marcarBoton(btn, true);
+  // Se "desbloquea" el audio dentro del toque del usuario (necesario en iPhone)
+  reproductor.src = SILENCIO; reproductor.play().catch(() => {});
+  const natural = vocesNaturales.disponible && !elegida.startsWith("d:");
+  if (natural) {
+    const id = elegida.startsWith("n:") ? elegida.slice(2) : (vocesNaturales.voces[idioma()]?.[0]?.[0] || "");
+    hablarNatural(agrupar(trozos(limpio)), id, btn, token).catch(() => {
+      if (token !== tokenVoz) return;
+      avisar("La voz natural no respondió; uso la voz del dispositivo.", "aviso-a");
+      hablarDispositivo(limpio, btn, null, token);
+    });
+  } else hablarDispositivo(limpio, btn, elegida.startsWith("d:") ? elegida.slice(2) : null, token);
+}
+$("#probarVoz").onclick = e => { const b = e.currentTarget; b.dataset.etq = ico("volumen") + "Probar voz"; hablar(idioma() === "en" ? "Diagnosis: the drive shows an undervoltage fault. Check the supply voltage." : "Diagnóstico: el variador muestra una falla de subtensión. Revisa la tensión de alimentación.", b); };
+
+/* ============================================================
+   Arranque y acceso
+   ============================================================ */
+let yo = null, nombreApp = "Volta IA", servidor = { ollama: false };
+
+async function arrancar() {
+  if (window.top !== window.self) {
+    // Dentro de otra página (por ejemplo, la vista de Hugging Face) el navegador bloquea la sesión: se abre aparte.
+    $("#carga .centro").innerHTML = `<img src="/static/icono-192.png" alt=""><b>Volta IA</b><small>Para iniciar sesión, abre la app en su propia pestaña.</small><a class="btn primario" href="${location.href}" target="_blank" rel="noopener">Abrir Volta IA</a>`;
+    return;
+  }
+  pintarIconos(); aplicarTema(); aplicarLetra(); aplicarIdioma(); marcar("#velocidades", leer("velocidad", "1"));
+  const t0 = Date.now();
+  let e = null;
+  for (let intento = 0; intento < 40 && !e; intento++) {
+    try { e = await (await fetch("/api/auth/estado", { credentials: "same-origin" })).json(); }
+    catch (err) { $("#cargaTxt").textContent = "No hay conexión con el servidor. Reintentando…"; await espera(3000); }
+  }
+  if (!e) { $("#cargaTxt").textContent = "No se pudo conectar. Revisa que la PC servidor esté encendida."; return; }
+  nombreApp = e.app || nombreApp; $$(".nombre-app").forEach(x => x.textContent = nombreApp); document.title = `${nombreApp} · Asistente de Variadores y Motores`;
+  await espera(Math.max(0, 650 - (Date.now() - t0)));
+  if (e.usuario) entrarApp(e.usuario); else mostrarAcceso(e.configurado ? "entrar" : "configurar");
+  $("#carga").classList.add("fuera");
+}
+
+function mostrarAcceso(modo, mensaje = "") {
+  $("#app").hidden = true; $("#acceso").hidden = false;
+  $("#formEntrar").hidden = modo !== "entrar"; $("#formConfigurar").hidden = modo !== "configurar";
+  $("#errEntrar").textContent = mensaje;
+  animarAcceso();
+  setTimeout(() => $(modo === "entrar" ? "#fEntrar [name=usuario]" : "#fConfigurar [name=nombre]")?.focus(), 100);
+}
+function sesionTerminada() {
+  if (!yo) return;
+  yo = null; detenerVoz(); if (grabando || reconoc) pararMic(true); vistaActual = null;
+  dialogoAbierto?.cerrar(false);
+  mostrarAcceso("entrar", "Tu sesión terminó. Vuelve a iniciar sesión.");
+}
+$$(".ver-clave").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); const ver = i.type === "password"; i.type = ver ? "text" : "password"; b.innerHTML = ico(ver ? "ojoNo" : "ojo"); });
+
+function cargando(btn, on, txt) { if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = `<span class="girar"></span>${txt || ""}`; } else { btn.disabled = false; btn.innerHTML = btn.dataset.txt; } }
+
+$("#fEntrar").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, btn = $("button.primario", f); $("#errEntrar").textContent = "";
+  cargando(btn, true, "Entrando…");
+  try {
+    const r = await fetch("/api/auth/entrar", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+      body: JSON.stringify({ usuario: f.usuario.value.trim(), clave: f.clave.value, recordar: f.recordar.checked }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "No se pudo entrar.");
+    f.clave.value = ""; entrarApp(d.usuario, true);
+  } catch (err) { $("#errEntrar").textContent = err.message === "Failed to fetch" ? "No hay conexión con el servidor." : err.message; $(".tarjeta-acceso").animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(0)" }], { duration: 300 }); }
+  finally { cargando(btn, false); }
+};
+
+function fuerzaClave(c) {
+  let p = 0; if (c.length >= 8) p++; if (c.length >= 12) p++; if (/[a-z]/i.test(c) && /\d/.test(c)) p++; if (/[^a-z0-9]/i.test(c)) p++; if (/[A-Z]/.test(c) && /[a-z]/.test(c)) p++;
+  return Math.min(p, 4);
+}
+function medidorFuerza(input, barra) {
+  input.addEventListener("input", () => {
+    const p = fuerzaClave(input.value), colores = ["#dc2626", "#dc2626", "#d97706", "#16a34a", "#16a34a"];
+    barra.style.width = (input.value ? Math.max(1, p) * 25 : 0) + "%"; barra.style.background = colores[p];
+  });
+}
+medidorFuerza($("#fConfigurar [name=clave]"), $("#fConfigurar .fuerza i"));
+$("#fConfigurar").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, btn = $("button.primario", f), err = $("#errConfigurar"); err.textContent = "";
+  if (f.clave.value !== f.clave2.value) { err.textContent = "Las contraseñas no coinciden."; return; }
+  cargando(btn, true, "Creando la cuenta…");
+  try {
+    const r = await fetch("/api/auth/configurar", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+      body: JSON.stringify({ nombre: f.nombre.value, cargo: f.cargo.value, usuario: f.usuario.value.trim(), clave: f.clave.value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "No se pudo crear la cuenta.");
+    entrarApp(d.usuario);
+    setTimeout(() => avisar("¡Listo! Ya eres el administrador. Crea las cuentas de los técnicos en Usuarios.", "ok", 7000), 600);
+  } catch (er) { err.textContent = er.message; }
+  finally { cargando(btn, false); }
+};
+
+/* Fondo animado del acceso: red neuronal con señales */
+let animAcceso = null;
+function animarAcceso() {
+  const cv = $("#lienzoAcceso"); if (!cv || animAcceso || !cv.offsetParent) return;
+  const cx = cv.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2);
+  let W, H, nodos = [], pulsos = [];
+  const tam = () => { W = cv.width = cv.clientWidth * dpr; H = cv.height = cv.clientHeight * dpr; nodos = Array.from({ length: Math.round(W * H / (14000 * dpr * dpr)) }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .3 * dpr, vy: (Math.random() - .5) * .3 * dpr })); };
+  tam(); addEventListener("resize", tam);
+  const D = 150 * dpr;
+  const paso = () => {
+    if ($("#acceso").hidden) { animAcceso = null; return; }
+    cx.clearRect(0, 0, W, H); cx.lineWidth = dpr;
+    for (let i = 0; i < nodos.length; i++) {
+      const a = nodos[i]; a.x += a.vx; a.y += a.vy; if (a.x < 0 || a.x > W) a.vx *= -1; if (a.y < 0 || a.y > H) a.vy *= -1;
+      for (let j = i + 1; j < nodos.length; j++) { const b = nodos[j], d = Math.hypot(a.x - b.x, a.y - b.y); if (d < D) { cx.strokeStyle = `rgba(120,160,255,${(1 - d / D) * .35})`; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke(); } }
+      cx.fillStyle = "rgba(150,185,255,.8)"; cx.beginPath(); cx.arc(a.x, a.y, 1.6 * dpr, 0, 7); cx.fill();
+    }
+    if (Math.random() < .08 && nodos.length) { const a = nodos[Math.random() * nodos.length | 0], c = nodos.filter(b => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < D); if (c.length) pulsos.push({ a, b: c[Math.random() * c.length | 0], t: 0, c: Math.random() < .5 ? "#ffc65c" : "#7fb0ff" }); }
+    pulsos = pulsos.filter(p => (p.t += .02) <= 1);
+    cx.shadowBlur = 12 * dpr;
+    for (const p of pulsos) { cx.fillStyle = cx.shadowColor = p.c; cx.beginPath(); cx.arc(p.a.x + (p.b.x - p.a.x) * p.t, p.a.y + (p.b.y - p.a.y) * p.t, 2.4 * dpr, 0, 7); cx.fill(); }
+    cx.shadowBlur = 0;
+    animAcceso = requestAnimationFrame(paso);
+  };
+  animAcceso = requestAnimationFrame(paso);
+}
+
+/* ============================================================
+   Dentro de la app
+   ============================================================ */
+function pintarYo() {
+  $$("[data-nombre]").forEach(x => x.textContent = yo.nombre);
+  $$("[data-usuario]").forEach(x => x.textContent = "@" + yo.usuario + (yo.cargo ? " · " + yo.cargo : ""));
+  $$("[data-rol]").forEach(x => x.textContent = yo.rol === "admin" ? "Administrador" : "Técnico");
+  $$("[data-avatar]").forEach(x => x.textContent = iniciales(yo.nombre));
+  document.body.classList.toggle("es-admin", yo.rol === "admin");
+  const f = $("#fPerfil"); f.nombre.value = yo.nombre; f.cargo.value = yo.cargo || "";
+}
+function entrarApp(usuario, recienEntrado = false) {
+  yo = usuario; pintarYo(); cargarVoces();
+  $("#acceso").hidden = true; $("#app").hidden = false;
+  if (!location.hash || location.hash === "#") location.hash = "#/inicio"; else enrutar();
+  revisarServidor();
+  if (recienEntrado && !yo.debe_cambiar) avisar(`Bienvenido, ${yo.nombre.split(" ")[0]}.`, "ok");
+  if (yo.debe_cambiar) cambiarClave(true);
+}
+async function salir() {
+  try { await fetch("/api/auth/salir", { method: "POST", credentials: "same-origin" }); } catch (e) {}
+  yo = null; detenerVoz(); actual = null; casosCache = []; col.innerHTML = ""; vistaActual = null; location.hash = "";
+  mostrarAcceso("entrar");
+  avisar("Cerraste sesión.", "info");
+}
+async function cambiarClave(obligatorio = false) {
+  const r = await dialogo({
+    icono: "llave", titulo: obligatorio ? "Crea tu contraseña" : "Cambiar contraseña", fijo: obligatorio,
+    html: `${obligatorio ? '<p>Entraste con una contraseña temporal. Crea una nueva que solo tú conozcas.</p>' : ""}
+      <form class="form-ajustes">
+        <label class="campo">${obligatorio ? "Contraseña temporal" : "Contraseña actual"}<input class="entrada" type="password" name="actual" required autocomplete="current-password"></label>
+        <label class="campo">Contraseña nueva<input class="entrada" type="password" name="nueva" required autocomplete="new-password"><div class="fuerza"><i></i></div><small>Mínimo 8 caracteres, con letras y números.</small></label>
+        <label class="campo">Repetir contraseña nueva<input class="entrada" type="password" name="nueva2" required autocomplete="new-password"></label>
+        <div class="error-txt"></div>
+      </form>`,
+    botones: obligatorio ? [{ txt: "Guardar contraseña", clase: "primario", valor: true }] : [{ txt: "Cancelar", valor: false }, { txt: "Guardar contraseña", clase: "primario", valor: true }],
+    alEnviar: async d => {
+      if (d.nueva !== d.nueva2) throw new Error("Las contraseñas nuevas no coinciden.");
+      const r = await json("/api/auth/clave", "POST", { actual: d.actual, nueva: d.nueva });
+      yo = r.usuario; return true;
+    },
+  });
+  if (r) avisar("Contraseña actualizada.", "ok");
+}
+// El medidor se conecta cuando la ventana ya está pintada
+new MutationObserver(() => { const n = $("#modal [name=nueva]"); if (n && !n.dataset.m) { n.dataset.m = 1; medidorFuerza(n, $("#modal .fuerza i")); } }).observe($("#modal [data-cuerpo]"), { childList: true });
+
+$("#fPerfil").onsubmit = async e => {
+  e.preventDefault();
+  try { const r = await json("/api/auth/perfil", "PATCH", { nombre: e.target.nombre.value, cargo: e.target.cargo.value }); yo = r.usuario; pintarYo(); avisar("Perfil actualizado.", "ok"); }
+  catch (er) { if (er.message !== "sesion") avisar(er.message, "error"); }
+};
+$("#salirNav").onclick = salir;
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-accion]");
+  if (a) { $("#menuUsuario").hidden = true; ({ salir, clave: () => cambiarClave(), instalar })[a.dataset.accion]?.(); }
+  if (!e.target.closest(".menu-usuario")) $("#menuUsuario").hidden = true;
+});
+$("#btnUsuario").onclick = () => { $("#menuUsuario").hidden = !$("#menuUsuario").hidden; };
+
+/* ---------- Navegación ---------- */
+const VISTAS = {
+  inicio: { sec: "#vInicio", titulo: "Inicio", sub: () => new Date().toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" }), cargar: cargarPanel },
+  diagnostico: { sec: "#vDiagnostico", titulo: "Diagnóstico", sub: () => "Describe la falla, manda una foto o háblale a la IA", cargar: entrarDiagnostico },
+  casos: { sec: "#vCasos", titulo: "Casos", sub: () => "Historial de diagnósticos", cargar: cargarCasos },
+  hojas: { sec: "#vHojas", titulo: "Hojas de mantenimiento", sub: () => "Órdenes de trabajo generadas", cargar: cargarHojas },
+  manuales: { sec: "#vManuales", titulo: "Manuales", sub: () => "Base de conocimiento", cargar: cargarManuales },
+  usuarios: { sec: "#vUsuarios", titulo: "Usuarios", sub: () => "Administración de cuentas", cargar: cargarUsuarios, admin: true },
+  ajustes: { sec: "#vAjustes", titulo: "Ajustes", sub: () => "Cuenta, apariencia y voz", cargar: cargarAjustes },
+};
+let vistaActual = null;
+function enrutar() {
+  if (!yo) return;
+  const [, nombre = "inicio", param] = location.hash.split("/");
+  let v = VISTAS[nombre] ? nombre : "inicio";
+  if (VISTAS[v].admin && yo.rol !== "admin") v = "inicio";
+  const cfg = VISTAS[v];
+  if (vistaActual !== v) {
+    $$(".vista").forEach(s => s.hidden = true);
+    $(cfg.sec).hidden = false;
+    vistaActual = v;
+  }
+  $("#tituloVista").textContent = cfg.titulo; $("#subVista").textContent = cfg.sub();
+  $$(".nav-item").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  $$("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.body.classList.remove("nav-abierto");
+  document.body.classList.toggle("en-chat", v === "diagnostico");
+  if (v !== "diagnostico") detenerVoz();
+  cfg.cargar(param);
+}
+addEventListener("hashchange", enrutar);
+$("#btnMenu").onclick = () => document.body.classList.toggle("nav-abierto");
+$("#velo").onclick = () => document.body.classList.remove("nav-abierto");
+$$("#tabbar button").forEach(b => b.onclick = () => { if (b.dataset.v === "mas") document.body.classList.add("nav-abierto"); else location.hash = "#/" + b.dataset.v; });
+
+/* ---------- Estado del servidor ---------- */
+async function revisarServidor() {
+  try {
+    servidor = await (await fetch("/api/estado", { credentials: "same-origin" })).json();
+    const p = $("#pastilla"); p.className = "pastilla-estado " + (servidor.ollama ? "ok" : "mal");
+    $("span", p).textContent = servidor.ollama ? (servidor.modo === "nube" ? "IA en la nube" : "IA en línea") : "IA sin conexión";
+    p.title = servidor.ollama ? `Modelo: ${servidor.modelo || "—"}` : (servidor.error || "La IA no responde");
+  } catch (e) { const p = $("#pastilla"); p.className = "pastilla-estado mal"; $("span", p).textContent = "Sin servidor"; }
+  if (vistaActual === "inicio") pintarEstadoSistema();
+  return servidor;
+}
+setInterval(() => { if (yo) revisarServidor(); }, 30000);
+function pintarEstadoSistema() {
+  const s = servidor, docs = Object.values(s.base?.documentos || {}).reduce((a, b) => a + b, 0);
+  const fila = (icono, titulo, detalle, est) => `<div class="estado-fila"><div class="ic">${ico(icono)}</div><div class="t"><b>${titulo}</b><small>${esc(detalle)}</small></div><span class="punto-e ${est}"></span></div>`;
+  $("#estadoSistema").innerHTML =
+    fila("cpu", s.modo === "nube" ? "IA en la nube" : "IA local (Ollama)", s.ollama ? (s.modelo || "—") : (s.error || "La IA no responde"), s.ollama ? "ok" : "mal") +
+    fila("camara", "Visión (fotos y placas)", s.vision || "Falta el modelo de visión", s.vision ? "ok" : "medio") +
+    fila("mic", "Voz a texto", s.voz ? (s.modo === "nube" ? "Whisper en la nube" : "Whisper en el servidor") : "No instalada en el servidor", s.voz ? "ok" : "medio") +
+    fila("volumen", "Voz natural", s.voz_natural ? "Voces neuronales (Dalia, Jorge, Karla…)" : "Se usa la voz del dispositivo", s.voz_natural ? "ok" : "medio") +
+    fila("base", "Base de conocimiento", `${docs} documentos · ${s.base?.fragmentos ?? 0} fragmentos · ${s.db || ""}`, docs ? "ok" : "medio");
+}
+
+/* ============================================================
+   Panel de inicio
+   ============================================================ */
+function contar(el, fin) {
+  const ini = parseInt(el.textContent) || 0, t0 = performance.now();
+  const paso = t => { const k = Math.min(1, (t - t0) / 700); el.textContent = Math.round(ini + (fin - ini) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(paso); };
+  requestAnimationFrame(paso);
+}
+function filaCaso(c) {
+  return `<button class="fila-caso" data-id="${c.id}"><div class="ic">${ico(c.estado === "resuelta" ? "resuelto" : "chat")}</div>
+    <div class="t"><b>${esc(c.titulo)}</b><small>${hace(c.actualizada)}</small></div><span class="insignia ${c.estado}">${c.estado === "resuelta" ? "Resuelto" : "En seguimiento"}</span></button>`;
+}
+async function cargarPanel() {
+  const h = new Date().getHours();
+  $("#saludo").textContent = `${h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches"}, ${yo.nombre.split(" ")[0]}`;
+  pintarEstadoSistema();
+  try {
+    const d = await (await api("/api/panel")).json();
+    $("#saludoSub").textContent = d.abiertos ? `Tienes ${d.abiertos} caso${d.abiertos === 1 ? "" : "s"} en seguimiento. ¿Seguimos?` : "No tienes casos pendientes. ¿Qué equipo vamos a revisar hoy?";
+    for (const k of ["abiertos", "resueltos", "hojas", "manuales"]) contar($(`[data-kpi=${k}]`), d[k]);
+    actualizarCuenta(d.abiertos);
+    const max = Math.max(1, ...d.actividad.map(x => x.casos)), total = d.actividad.reduce((a, x) => a + x.casos, 0);
+    $("#totalActividad").textContent = `${total} caso${total === 1 ? "" : "s"} nuevo${total === 1 ? "" : "s"}`;
+    $("#grafica").innerHTML = d.actividad.map((x, i) => {
+      const dia = new Date(x.dia + "T12:00:00");
+      return `<div class="col"><div class="barra-g ${x.casos ? "" : "cero"}" data-v="${x.casos} caso${x.casos === 1 ? "" : "s"}" style="height:${x.casos ? Math.max(8, x.casos / max * 100) : 3}%;animation-delay:${i * 30}ms"></div><small>${dia.toLocaleDateString("es", { weekday: "narrow" })}</small></div>`;
+    }).join("");
+    $("#recientes").innerHTML = d.recientes.length ? d.recientes.map(filaCaso).join("")
+      : `<div class="vacio"><div class="ic">${ico("chat")}</div><b>Todavía no hay casos</b>Empieza un diagnóstico nuevo para verlo aquí.</div>`;
+    $$("#recientes .fila-caso").forEach(b => b.onclick = () => location.hash = "#/diagnostico/" + b.dataset.id);
+  } catch (e) { if (e.message !== "sesion") avisar("No se pudo cargar el panel: " + e.message, "error"); }
+}
+function actualizarCuenta(n) { const c = $("#cuentaAbiertos"); c.hidden = !n; c.textContent = n; }
+$("#refrescarEstado").onclick = () => revisarServidor().then(() => avisar("Estado actualizado.", "ok", 2000));
+$("#heroPlaca").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { placaPendiente = true; $("#archivoImg").click(); }, 150); };
+
+/* ============================================================
+   Diagnóstico (chat)
+   ============================================================ */
+let actual = null, estadoActual = null, ocupado = false, usarWeb = leer("web", "1") === "1", pendienteImg = null, modoImagen = "auto", placaPendiente = false;
+let casosCache = [];
+const col = $("#col"), chat = $("#chat"), entrada = $("#entrada");
+
+function entrarDiagnostico(param) {
+  cargarCasosLat();
+  if (param === "nuevo") { history.replaceState(null, "", "#/diagnostico"); nuevo(); }
+  else if (param && param !== actual) abrir(param);
+  else if (!param && !col.children.length) nuevo();
+  setTimeout(() => { if (innerWidth > 860) entrada.focus(); }, 50);
+}
+
+/* Markdown seguro */
+function enLinea(s) {
+  s = esc(s);
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  s = s.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>");
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/\[([MW]\d{1,2})\]/g, '<span class="cita">$1</span>');
+  return s;
+}
+function md(texto) {
+  const lineas = texto.split("\n"); let html = "", lista = null, enCodigo = false, codigo = [], tabla = [];
+  const volcarTabla = () => {
+    if (!tabla.length) return;
+    const filas = tabla.map(l => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim()));
+    const sep = f => f.every(c => /^:?-{2,}:?$/.test(c));
+    let t = "<table>", cuerpo = filas;
+    if (filas.length > 1 && sep(filas[1])) { t += "<thead><tr>" + filas[0].map(c => `<th>${enLinea(c)}</th>`).join("") + "</tr></thead>"; cuerpo = filas.slice(2); }
+    t += "<tbody>" + cuerpo.filter(f => !sep(f)).map(f => "<tr>" + f.map(c => `<td>${enLinea(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+    html += t; tabla = [];
+  };
+  const cerrar = () => { if (lista) { html += `</${lista}>`; lista = null; } volcarTabla(); };
+  for (const l of lineas) {
+    if (l.trim().startsWith("```")) { if (enCodigo) { html += `<pre><code>${esc(codigo.join("\n"))}</code></pre>`; codigo = []; enCodigo = false; } else { cerrar(); enCodigo = true; } continue; }
+    if (enCodigo) { codigo.push(l); continue; }
+    if (/^\s*\|.*\|\s*$/.test(l)) { if (lista) { html += `</${lista}>`; lista = null; } tabla.push(l); continue; }
+    volcarTabla();
+    let m;
+    if (!l.trim()) { cerrar(); continue; }
+    if ((m = l.match(/^\s*#{1,4}\s+(.*)$/))) { cerrar(); html += `<h3>${enLinea(m[1])}</h3>`; continue; }
+    if ((m = l.match(/^\s*\d+[.)]\s+(.*)$/))) { if (lista !== "ol") { cerrar(); html += "<ol>"; lista = "ol"; } html += `<li>${enLinea(m[1])}</li>`; continue; }
+    if ((m = l.match(/^\s*[-*•]\s+(.*)$/))) { if (lista !== "ul") { cerrar(); html += "<ul>"; lista = "ul"; } html += `<li>${enLinea(m[1])}</li>`; continue; }
+    cerrar(); html += `<p>${enLinea(l)}</p>`;
+  }
+  if (enCodigo) html += `<pre><code>${esc(codigo.join("\n"))}</code></pre>`;
+  cerrar();
+  return html;
+}
+
+function abajo() { chat.scrollTop = chat.scrollHeight; }
+function galeria(cuerpo, fotos) {
+  if (!fotos?.length || $(".galeria", cuerpo)) return;
+  const g = document.createElement("div"); g.className = "galeria";
+  g.innerHTML = `<div class="galeria-tit">${ico("imagen")}Imágenes de referencia</div><div class="tira"></div>`;
+  for (const f of fotos) {
+    const b = document.createElement("button"); b.className = "foto"; b.title = f.titulo || f.sitio || "";
+    b.innerHTML = `<img src="${esc(f.miniatura)}" alt="${esc(f.titulo || "Imagen del equipo")}" loading="lazy" referrerpolicy="no-referrer">`;
+    $("img", b).onerror = () => b.remove();
+    b.onclick = () => verImagen(f.imagen, f.miniatura, f.titulo, f.url, f.sitio);
+    $(".tira", g).appendChild(b);
+  }
+  const f = $(".fuentes", cuerpo); cuerpo.insertBefore(g, f || null);
+}
+function verImagen(src, respaldo, titulo, url, sitio) {
+  const v = $("#visor"), img = $("img", v);
+  img.onerror = () => { if (respaldo && img.src !== respaldo) img.src = respaldo; };
+  img.referrerPolicy = "no-referrer"; img.src = src;
+  $(".visor-pie", v).innerHTML = url ? `<span>${esc(titulo || "")}</span><a href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${ico("externo")}${esc(sitio || "Ver la fuente")}</a>` : "";
+  v.classList.add("abierto");
+}
+function pintarFuentes(cont, fuentes) {
+  cont.innerHTML = "";
+  for (const f of (fuentes || []).filter(x => x.tipo !== "imagen")) {
+    const el = document.createElement(f.url ? "a" : "span"); el.className = "fuente";
+    if (f.url) { el.href = f.url; el.target = "_blank"; el.rel = "noopener"; }
+    let host = ""; try { host = f.url ? new URL(f.url).hostname.replace(/^www\./, "") : ""; } catch (e) {}
+    const det = f.tipo === "manual" ? `${f.titulo}${f.pagina ? " · pág. " + f.pagina : ""}` : (f.titulo || host);
+    el.innerHTML = `<b>${esc(f.id)}</b>${ico(f.tipo === "manual" ? "libro" : "globo")}${esc(det)}`; el.title = f.url || det;
+    cont.appendChild(el);
+  }
+}
+function bloqueVision(cuerpo, texto) {
+  let d = $(".vision", cuerpo);
+  if (!d) { d = document.createElement("details"); d.className = "vision"; d.innerHTML = `<summary>${ico("ojo")} Lo que vio la IA en la imagen</summary><div></div>`; cuerpo.appendChild(d); }
+  $("div", d).textContent = texto;
+}
+function accionesRespuesta(cuerpo, obtener) {
+  const barra = document.createElement("div"); barra.className = "acciones-msg";
+  { const b = document.createElement("button"); b.className = "accion"; b.dataset.etq = ico("volumen") + "Escuchar"; b.innerHTML = b.dataset.etq; b.title = "Leer la respuesta en voz alta"; b.onclick = () => hablar(obtener(), b); barra.appendChild(b); }
+  const c = document.createElement("button"); c.className = "accion"; c.innerHTML = ico("copiar") + "Copiar";
+  c.onclick = async () => { try { await navigator.clipboard.writeText(obtener()); c.innerHTML = ico("check") + "Copiado"; setTimeout(() => c.innerHTML = ico("copiar") + "Copiar", 1500); } catch (e) { avisar("No se pudo copiar.", "error"); } };
+  barra.appendChild(c); cuerpo.appendChild(barra);
+}
+function agregar(rol, texto, { fuentes, imagen, vision } = {}) {
+  $(".bienvenida", col)?.remove();
+  const m = document.createElement("div"); m.className = "msg " + rol;
+  m.innerHTML = rol === "assistant" ? `<div class="av"><img src="/static/icono-192.png" alt=""></div><div class="cuerpo"><div class="quien">${esc(nombreApp)}</div></div>` : `<div class="av">${esc(iniciales(yo?.nombre))}</div><div class="cuerpo"></div>`;
+  const cuerpo = $(".cuerpo", m);
+  if (imagen) { const im = document.createElement("img"); im.className = "adjunto"; im.src = imagen; im.alt = "Imagen enviada"; im.onclick = () => verImagen(imagen); cuerpo.appendChild(im); }
+  const b = document.createElement("div"); b.className = "burbuja";
+  if (rol === "user") b.textContent = texto; else b.innerHTML = md(texto);
+  if (rol === "assistant" || texto) cuerpo.appendChild(b);
+  if (vision) bloqueVision(cuerpo, vision);
+  const f = document.createElement("div"); f.className = "fuentes";
+  if (rol === "assistant") { cuerpo.appendChild(f); pintarFuentes(f, fuentes); galeria(cuerpo, (fuentes || []).filter(x => x.tipo === "imagen")); }
+  col.appendChild(m); abajo();
+  return { m, cuerpo, burbuja: b, fuentes: f };
+}
+function mostrarEstado(est) {
+  estadoActual = est;
+  const chip = $("#chipEstado"); chip.hidden = !est; chip.className = "insignia " + (est || "");
+  chip.textContent = est === "resuelta" ? "Resuelto" : "En seguimiento";
+  $("#btnResuelto").hidden = est !== "abierta"; $("#btnHoja").hidden = !est;
+}
+function plantillaBienvenida() {
+  const ej = [
+    ["cpu", "Variador con código de falla", "Variador Schneider ATV320 muestra la falla USF"],
+    ["engrane", "Motor que se calienta", "Motor trifásico WEG se calienta demasiado después de 20 minutos"],
+    ["rayo", "Disparo al arrancar", "El variador dispara OCF al arrancar la banda transportadora"],
+    ["ondas", "Ruido o vibración", "El motor zumba pero no arranca"],
+  ];
+  return `<div class="bienvenida"><img class="logo-g" src="/static/icono-192.png" alt="">
+    <h2>¿Qué falla tiene el equipo?</h2>
+    <p>Describe el problema del variador o del motor, adjunta una foto de la pantalla, del daño o de la placa de datos, o háblame con el micrófono. Te doy la causa probable y los pasos, y te sigo hasta que quede resuelto.</p>
+    <div class="ejemplos">${ej.map(([i, t, q]) => `<button class="ejemplo" data-q="${esc(q)}"><div class="ic">${ico(i)}</div><div><b>${t}</b><small>${esc(q)}</small></div></button>`).join("")}</div>
+    <div class="capacidades"><span>${ico("libro")}Manuales del fabricante</span><span>${ico("camara")}Lee fotos y placas</span><span>${ico("mic")}Mensajes de voz</span><span>${ico("hoja")}Hoja de mantenimiento</span></div></div>`;
+}
+function nuevo() {
+  if (ocupado) return;
+  detenerVoz(); actual = null; mostrarEstado(null); $("#tituloCaso").textContent = "Nuevo diagnóstico";
+  col.innerHTML = plantillaBienvenida();
+  $$(".ejemplo", col).forEach(b => b.onclick = () => enviar(b.dataset.q));
+  $("#vDiagnostico").classList.remove("casos-abiertos");
+  pintarCasosLat();
+}
+function avisoCaso() { const d = document.createElement("div"); d.className = "aviso-caso"; d.innerHTML = ico("resuelto") + "Caso resuelto. Si el problema vuelve, escribe aquí y se reabre."; col.appendChild(d); abajo(); }
+async function abrir(id) {
+  if (ocupado) return;
+  detenerVoz();
+  try {
+    const c = await (await api(`/api/conversaciones/${id}`)).json();
+    actual = id; col.innerHTML = ""; $("#tituloCaso").textContent = c.titulo; mostrarEstado(c.estado);
+    for (const m of c.mensajes) {
+      const esHoja = m.rol === "assistant" && (m.contexto || "").startsWith("hoja:");
+      const r = agregar(m.rol, m.contenido, { fuentes: m.fuentes, imagen: m.imagen ? `/api/imagenes/${m.imagen}` : null, vision: m.rol === "user" ? m.contexto : null });
+      if (esHoja) botonHoja(r.cuerpo, m.contexto.slice(5)); else if (m.rol === "assistant") accionesRespuesta(r.cuerpo, () => m.contenido);
+    }
+    if (c.estado === "resuelta") avisoCaso();
+    $("#vDiagnostico").classList.remove("casos-abiertos");
+    pintarCasosLat();
+  } catch (e) { if (e.message !== "sesion") { avisar("No se encontró ese caso.", "error"); location.hash = "#/diagnostico/nuevo"; } }
+}
+async function borrarCaso(id, titulo) {
+  if (!(await confirmar("Borrar caso", `Se borrará <b>${esc(titulo)}</b> con todos sus mensajes. Esta acción no se puede deshacer.`, "Borrar", true))) return false;
+  await api(`/api/conversaciones/${id}`, { method: "DELETE" });
+  if (id === actual) nuevo();
+  avisar("Caso borrado.", "ok"); cargarCasosLat();
+  return true;
+}
+async function cargarCasosLat() { try { casosCache = await (await api("/api/conversaciones")).json(); pintarCasosLat(); actualizarCuenta(casosCache.filter(c => c.estado === "abierta").length); } catch (e) {} }
+function pintarCasosLat() {
+  const q = $("#buscarLat").value.trim().toLowerCase(), cont = $("#listaCasosLat");
+  const lista = casosCache.filter(c => !q || c.titulo.toLowerCase().includes(q));
+  if (!lista.length) { cont.innerHTML = `<div class="vacio" style="padding:2rem 1rem"><b>${q ? "Sin resultados" : "Sin casos todavía"}</b>${q ? "" : "Tus diagnósticos aparecerán aquí."}</div>`; return; }
+  const grupos = {}, hoy = new Date().toDateString(), ayer = new Date(Date.now() - 864e5).toDateString();
+  for (const c of lista) { const d = fecha(c.actualizada), k = d.toDateString() === hoy ? "Hoy" : d.toDateString() === ayer ? "Ayer" : (Date.now() - d < 7 * 864e5 ? "Últimos 7 días" : "Anteriores"); (grupos[k] ??= []).push(c); }
+  cont.innerHTML = ["Hoy", "Ayer", "Últimos 7 días", "Anteriores"].filter(k => grupos[k]).map(k => `<div class="grupo-fecha">${k}</div>` + grupos[k].map(c =>
+    `<button class="item-caso ${c.id === actual ? "on" : ""}" data-id="${c.id}"><span class="p ${c.estado}"></span><div class="t"><b>${esc(c.titulo)}</b><small>${c.estado === "resuelta" ? "Resuelto" : "En seguimiento"} · ${hace(c.actualizada)}</small></div><span class="x" title="Borrar caso">${ico("basura")}</span></button>`).join("")).join("");
+  $$(".item-caso", cont).forEach(b => b.onclick = e => {
+    const c = casosCache.find(x => x.id === b.dataset.id);
+    if (e.target.closest(".x")) borrarCaso(c.id, c.titulo); else location.hash = "#/diagnostico/" + c.id;
+  });
+}
+$("#buscarLat").oninput = pintarCasosLat;
+$("#nuevoCaso").onclick = () => { location.hash = "#/diagnostico/nuevo"; };
+$("#btnCasosMovil").onclick = () => $("#vDiagnostico").classList.toggle("casos-abiertos");
+
+/* Imágenes adjuntas */
+function reducirImagen(archivo, max = 1600) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(archivo), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error("imagen")); };
+    img.src = url;
+  });
+}
+async function adjuntarImagen(archivo) {
+  if (!archivo || !archivo.type.startsWith("image/")) { avisar("Solo se pueden adjuntar imágenes (JPG o PNG).", "aviso-a"); return; }
+  try { pendienteImg = await reducirImagen(archivo); } catch (e) { avisar("No pude abrir esa imagen. Prueba con una foto JPG o PNG.", "error"); return; }
+  $("#previa img").src = pendienteImg; $("#previa").hidden = false;
+  if (placaPendiente) { placaPendiente = false; marcarModo("especificaciones"); }
+  if (servidor.ollama && !servidor.vision) avisar("El servidor no tiene modelo de visión instalado; la foto no se podrá analizar.", "aviso-a", 6000);
+  actualizarEnviar(); entrada.focus();
+}
+function marcarModo(m) { modoImagen = m; const b = $("#modoEspecs"); b.classList.toggle("on", m === "especificaciones"); b.innerHTML = ico(m === "especificaciones" ? "check" : "hoja") + "Leer especificaciones"; }
+$("#modoEspecs").onclick = () => marcarModo(modoImagen === "especificaciones" ? "auto" : "especificaciones");
+function quitarImagen() { marcarModo("auto"); pendienteImg = null; $("#previa").hidden = true; $("#previa img").removeAttribute("src"); actualizarEnviar(); }
+$("#btnAdjuntar").onclick = () => $("#archivoImg").click();
+$("#archivoImg").onchange = e => { adjuntarImagen(e.target.files[0]); e.target.value = ""; };
+$("#quitarImg").onclick = quitarImagen;
+entrada.addEventListener("paste", e => { const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/")); if (it) { e.preventDefault(); adjuntarImagen(it.getAsFile()); } });
+const zonaChat = $("#zonaChat");
+zonaChat.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); zonaChat.classList.add("arrastrando"); } });
+zonaChat.addEventListener("dragleave", e => { if (!zonaChat.contains(e.relatedTarget)) zonaChat.classList.remove("arrastrando"); });
+zonaChat.addEventListener("drop", e => { e.preventDefault(); zonaChat.classList.remove("arrastrando"); const f = [...e.dataTransfer.files].find(x => x.type.startsWith("image/")); if (f) adjuntarImagen(f); });
+$("#visor").onclick = () => $("#visor").classList.remove("abierto");
+
+/* ---------- Mensaje de voz ---------- */
+const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition;
+const AC = window.AudioContext || window.webkitAudioContext;
+let grabando = null, reconoc = null, cancelarGrabacion = false, iniciandoMic = false, relojT = null, limiteT = null;
+const PLACEHOLDER = "Describe la falla del variador o del motor…";
+function uiMic(estado) {
+  const b = $("#btnMic"); b.classList.toggle("grabando", estado === "grabando"); b.classList.toggle("trabajando", estado === "trabajando");
+  b.innerHTML = ico(estado === "grabando" ? "parar" : estado === "trabajando" ? "reloj" : "mic");
+  b.title = estado === "grabando" ? "Terminar (Esc para cancelar)" : "Mensaje de voz";
+  $("#reloj").hidden = estado !== "grabando"; $("#nivel").hidden = !(estado === "grabando" && grabando);
+  entrada.placeholder = estado === "grabando" ? "Te escucho… habla y toca ■ para terminar" : estado === "trabajando" ? "Pasando tu voz a texto…" : PLACEHOLDER;
+  clearInterval(relojT); clearTimeout(limiteT);
+  if (estado === "grabando") {
+    const t0 = Date.now(); $("#reloj").textContent = "0:00";
+    relojT = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $("#reloj").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 250);
+    limiteT = setTimeout(() => pararMic(), 120000);
+  }
+}
+function nivelMic(v) { $("#nivel").style.setProperty("--n", Math.min(1, v * 8).toFixed(2)); }
+function insertarTexto(t) {
+  t = t.trim(); if (!t) { avisar("No se entendió el audio. Intenta de nuevo, más cerca del micrófono.", "aviso-a"); return; }
+  entrada.value = (entrada.value.trim() ? entrada.value.trimEnd() + " " : "") + t; ajustar(); actualizarEnviar(); entrada.focus();
+  avisar("Revisa el texto y envíalo.", "info", 2500);
+}
+async function estadoPermiso() { try { return (await navigator.permissions.query({ name: "microphone" })).state; } catch (e) { return "desconocido"; } }
+function instruccionesPermiso() {
+  const ua = navigator.userAgent;
+  const txt = /iPhone|iPad|iPod/.test(ua) ? "En iPhone: toca <b>aA</b> en la barra de direcciones › <b>Configuración del sitio web</b> › <b>Micrófono</b> › <b>Permitir</b>. Luego recarga la página."
+    : /Android/.test(ua) ? "En Android: toca el <b>candado</b> junto a la dirección › <b>Permisos</b> › <b>Micrófono</b> › <b>Permitir</b>. Luego recarga la página."
+      : "En la PC: haz clic en el <b>candado</b> a la izquierda de la dirección › <b>Micrófono</b> › <b>Permitir</b>. Luego recarga la página.";
+  dialogo({ icono: "bloquear", tono: "peligro", titulo: "El micrófono está bloqueado", html: `<p>${txt}</p>` });
+}
+async function obtenerMicrofono() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { avisar("El micrófono solo funciona con el enlace https:// del túnel o en localhost.", "aviso-a", 6000); return null; }
+  const est = await estadoPermiso();
+  if (est === "denied") { instruccionesPermiso(); return null; }
+  if (est !== "granted") {
+    const si = await dialogo({ icono: "mic", titulo: "¿Permitir el micrófono?", fijo: true,
+      html: "<p>Para enviar mensajes de voz, la app necesita usar el micrófono de tu dispositivo. Al tocar <b>Permitir</b>, tu navegador te pedirá confirmarlo. Solo se graba mientras el botón está en rojo.</p>",
+      botones: [{ txt: "Ahora no", valor: false }, { txt: "Permitir", clase: "primario", valor: true }] });
+    if (!si) return null;
+  }
+  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) {
+    if (e.name === "NotAllowedError" || e.name === "SecurityError") instruccionesPermiso();
+    else if (e.name === "NotFoundError") avisar("No se encontró ningún micrófono en este dispositivo.", "error", 6000);
+    else if (e.name === "NotReadableError") avisar("Otra aplicación está usando el micrófono. Ciérrala e intenta de nuevo.", "error", 6000);
+    else avisar("No se pudo abrir el micrófono: " + e.message, "error", 6000);
+    return null;
+  }
+}
+async function grabarParaServidor() {
+  const stream = await obtenerMicrofono(); if (!stream) return;
+  const ctx = new AC(); if (ctx.state === "suspended") await ctx.resume();
+  const fuente = ctx.createMediaStreamSource(stream), nodo = ctx.createScriptProcessor(4096, 1, 1);
+  const g = { ctx, stream, fuente, nodo, trozos: [], tasa: ctx.sampleRate, maxNivel: 0 };
+  nodo.onaudioprocess = ev => {
+    const d = ev.inputBuffer.getChannelData(0); g.trozos.push(new Float32Array(d));
+    let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * d[i];
+    const rms = Math.sqrt(s / (d.length / 4)); g.maxNivel = Math.max(g.maxNivel, rms); nivelMic(rms);
+  };
+  fuente.connect(nodo); nodo.connect(ctx.destination);
+  grabando = g; cancelarGrabacion = false; uiMic("grabando");
+}
+function aWav(trozosA, tasa) {
+  const total = trozosA.reduce((a, t) => a + t.length, 0), datos = new Float32Array(total);
+  let o = 0; for (const t of trozosA) { datos.set(t, o); o += t.length; }
+  const destino = Math.min(16000, tasa), k = tasa / destino, n = Math.floor(total / k), pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * k), b = Math.max(a + 1, Math.min(total, Math.floor((i + 1) * k)));
+    let s = 0; for (let j = a; j < b; j++) s += datos[j];
+    const v = Math.max(-1, Math.min(1, s / (b - a))); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const txt = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
+  txt(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); txt(8, "WAVE"); txt(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, destino, true); v.setUint32(28, destino * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], { type: "audio/wav" });
+}
+async function terminarGrabacion() {
+  const g = grabando; grabando = null;
+  try { g.fuente.disconnect(); g.nodo.disconnect(); } catch (e) {}
+  g.stream.getTracks().forEach(t => t.stop()); g.ctx.close().catch(() => {}); nivelMic(0);
+  if (cancelarGrabacion) { uiMic(null); return; }
+  const muestras = g.trozos.reduce((a, t) => a + t.length, 0);
+  if (muestras < g.tasa * 0.5) { uiMic(null); avisar("La grabación fue muy corta. Toca el micrófono, habla y luego toca ■.", "aviso-a"); return; }
+  if (g.maxNivel < 0.003) { uiMic(null); avisar("No llegó sonido del micrófono. Revisa que no esté silenciado.", "aviso-a", 7000); return; }
+  uiMic("trabajando");
+  const fd = new FormData(); fd.append("audio", aWav(g.trozos, g.tasa), "voz.wav"); fd.append("idioma", idioma());
+  try { const r = await api("/api/transcribir", { method: "POST", body: fd }); insertarTexto((await r.json()).texto || ""); }
+  catch (e) { if (e.message !== "sesion") avisar("No pude pasar el audio a texto: " + e.message, "error", 7000); }
+  uiMic(null);
+}
+const AVISO_SIN_VOZ = "La voz a texto no está instalada en la PC servidor. Corre revisar_voz.bat en esa PC.";
+async function dictarEnNavegador() {
+  const stream = await obtenerMicrofono(); if (!stream) return;
+  stream.getTracks().forEach(t => t.stop());
+  reconoc = new Reconocimiento(); reconoc.lang = idioma() === "en" ? "en-US" : "es-MX";
+  reconoc.interimResults = true; reconoc.continuous = !/Android/i.test(navigator.userAgent);
+  const base = entrada.value.trim() ? entrada.value.trimEnd() + " " : "";
+  reconoc.onresult = ev => { let t = ""; for (const r of ev.results) t += r[0].transcript; entrada.value = base + t; ajustar(); actualizarEnviar(); };
+  reconoc.onerror = ev => {
+    const m = { "service-not-allowed": "Este navegador no permite el dictado por voz. " + AVISO_SIN_VOZ, network: "El dictado del navegador no tiene conexión. " + AVISO_SIN_VOZ,
+      "no-speech": "No escuché nada. Habla cerca del micrófono.", "audio-capture": "No se encontró el micrófono." }[ev.error];
+    if (ev.error === "not-allowed") instruccionesPermiso(); else if (m) avisar(m, "aviso-a", 8000);
+  };
+  reconoc.onend = () => { reconoc = null; uiMic(null); if (cancelarGrabacion) { entrada.value = base.trimEnd(); ajustar(); actualizarEnviar(); } };
+  cancelarGrabacion = false; reconoc.start(); uiMic("grabando");
+}
+async function alternarMic() {
+  if (grabando || reconoc) { pararMic(); return; }
+  if (iniciandoMic) return;
+  iniciandoMic = true;
+  try {
+    if (servidor.voz && AC) await grabarParaServidor();
+    else if (Reconocimiento && !navigator.brave) await dictarEnNavegador();
+    else avisar((navigator.brave ? "Brave no permite el dictado del navegador. " : "") + AVISO_SIN_VOZ, "aviso-a", 9000);
+  } finally { iniciandoMic = false; }
+}
+function pararMic(cancelar = false) { cancelarGrabacion = cancelar; if (grabando) terminarGrabacion(); if (reconoc) reconoc.stop(); }
+$("#btnMic").onclick = alternarMic;
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (grabando || reconoc) pararMic(true);
+  if (dialogoAbierto && !dialogoAbierto.fijo) dialogoAbierto.cerrar(false);
+  $("#visor").classList.remove("abierto"); $("#menuUsuario").hidden = true; document.body.classList.remove("nav-abierto");
+});
+
+/* ---------- Enviar ---------- */
+async function enviar(texto) {
+  texto = (texto ?? entrada.value).trim();
+  const img = pendienteImg, modo = modoImagen;
+  if ((!texto && !img) || ocupado) return;
+  if (texto && !img && actual && PIDE_HOJA.test(texto)) { entrada.value = ""; ajustar(); actualizarEnviar(); agregar("user", texto); tarjetaHoja({ cerrar: false, mencion: texto }); return; }
+  if (grabando || reconoc) pararMic(true);
+  ocupado = true; entrada.value = ""; ajustar(); quitarImagen(); $("#enviar").disabled = true;
+  $(".aviso-caso", col)?.remove();
+  const yoMsg = agregar("user", texto, { imagen: img });
+  const r = agregar("assistant", "");
+  const pasos = document.createElement("div"); pasos.className = "pasos-ia"; pasos.innerHTML = '<span class="ondas"><i></i><i></i><i></i></span><span>Pensando…</span>';
+  r.burbuja.appendChild(pasos);
+  let respuesta = "", buffer = "", preguntarHoja = false;
+  try {
+    const res = await api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mensaje: texto, conversacion_id: actual, web: usarWeb, imagen: img, modo_imagen: modo, idioma: idioma() }) });
+    const lector = res.body.getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { value, done } = await lector.read(); if (done) break;
+      buffer += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buffer.indexOf("\n")) >= 0) {
+        const linea = buffer.slice(0, i); buffer = buffer.slice(i + 1);
+        if (!linea.trim()) continue;
+        const ev = JSON.parse(linea);
+        if (ev.t === "conv") { const eraNuevo = !actual; actual = ev.id; $("#tituloCaso").textContent = ev.titulo; if (!estadoActual) mostrarEstado("abierta"); if (eraNuevo) { history.replaceState(null, "", "#/diagnostico/" + ev.id); cargarCasosLat(); } }
+        else if (ev.t === "paso") $("span:last-child", pasos).textContent = ev.c;
+        else if (ev.t === "vision") bloqueVision(yoMsg.cuerpo, ev.c);
+        else if (ev.t === "fuentes") pintarFuentes(r.fuentes, ev.fuentes);
+        else if (ev.t === "tok") { respuesta += ev.c; r.burbuja.innerHTML = md(respuesta); r.burbuja.classList.add("cursor"); abajo(); }
+        else if (ev.t === "estado_caso") mostrarEstado(ev.estado);
+        else if (ev.t === "imagenes") galeria(r.cuerpo, ev.imagenes);
+        else if (ev.t === "preguntar_hoja") preguntarHoja = true;
+      }
+    }
+  } catch (e) {
+    if (e.message !== "sesion") { respuesta = "⚠️ No hay conexión con el servidor. Revisa que la PC servidor siga encendida e inténtalo de nuevo."; r.burbuja.innerHTML = md(respuesta); }
+  }
+  r.burbuja.classList.remove("cursor"); if (!respuesta) pasos.remove();
+  if (respuesta) { const final = respuesta; accionesRespuesta(r.cuerpo, () => final); }
+  ocupado = false; actualizarEnviar(); cargarCasosLat();
+  if (preguntarHoja) tarjetaHoja({ cerrar: true });
+}
+
+/* ---------- Hoja de mantenimiento ---------- */
+const PIDE_HOJA = /(hoja|orden|reporte|informe|formato|registro)s? de (mantenimiento|trabajo)|\bOT\b|maintenance (sheet|report|record)|work order/i;
+const NORMAS = [
+  ["ISO 9001", "Calidad: formato controlado, verificación, conformidad y firmas", /9001/],
+  ["ISO 55001", "Gestión de activos: datos del activo, criticidad, costos y plan", /55001/],
+  ["ISO 14224", "Datos de fallas: modo, mecanismo, causa, detección y tiempos", /14224/],
+  ["OSHA", "Seguridad: bloqueo y etiquetado (1910.147) y EPP (1910.132)", /osha/i],
+  ["ISO 45001", "Seguridad y salud: peligros, evaluación de riesgo y controles", /45001/],
+];
+function botonHoja(cuerpo, id) {
+  const barra = document.createElement("div"); barra.className = "acciones-msg";
+  barra.innerHTML = `<a class="btn chico primario" href="/api/hojas/${id}" target="_blank" rel="noopener">${ico("imprimir")}Abrir e imprimir la hoja</a>`;
+  cuerpo.appendChild(barra);
+}
+function cerrarCaso() {
+  return json(`/api/conversaciones/${actual}/estado`, "POST", { estado: "resuelta" }).then(() => { mostrarEstado("resuelta"); avisoCaso(); cargarCasosLat(); });
+}
+function tarjetaHoja({ cerrar = false, mencion = "" } = {}) {
+  $$(".msg.hoja-pendiente", col).forEach(x => x.remove());
+  const r = agregar("assistant", ""); r.m.classList.add("hoja-pendiente"); r.burbuja.remove(); r.fuentes.remove();
+  const t = document.createElement("div"); t.className = "tarjeta-hoja"; r.cuerpo.appendChild(t);
+  const previo = JSON.parse(leer("hoja_form", "{}") || "{}");
+  const formulario = () => {
+    const ahora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    t.innerHTML = `<h4>${ico("hoja")}Hoja de mantenimiento</h4>
+      <div class="auto-normas">${ico("escudo")}<div><b>Normas elegidas automáticamente</b><small>La IA revisa el caso y aplica las que corresponden (ISO 9001, ISO 14224, OSHA, ISO 45001 o ISO 55001), y te explica por qué.</small></div>
+        <button class="accion" data-a="manual">${mencion && NORMAS.some(([, , re]) => re.test(mencion)) ? "Usar las que pedí" : "Elegir a mano"}</button></div>
+      <div class="normas" hidden>${NORMAS.map(([n, d, re]) => `<label><input type="checkbox" value="${n}"${re.test(mencion) ? " checked" : ""}><span><b>${n}</b><small>${d}</small></span></label>`).join("")}</div>
+      <details class="datos-orden"><summary>Datos de la orden <small>(opcional)</small></summary>
+      <div class="form-hoja">
+        <label>Técnico<input class="entrada" data-k="tecnico" value="${esc(previo.tecnico || yo.nombre)}"></label>
+        <label>Supervisor<input class="entrada" data-k="supervisor" value="${esc(previo.supervisor || "")}"></label>
+        <label>Empresa o planta<input class="entrada" data-k="empresa" value="${esc(previo.empresa || "")}"></label>
+        <label>Área o ubicación del equipo<input class="entrada" data-k="area" value="${esc(previo.area || "")}"></label>
+        <label>Código del activo (opcional)<input class="entrada" data-k="codigo_activo"></label>
+        <label>Tipo de mantenimiento<select class="entrada" data-k="tipo"><option value="">Que lo decida la IA</option><option>Correctivo</option><option>Preventivo</option><option>Predictivo</option></select></label>
+        <label>Inicio del trabajo<input class="entrada" type="datetime-local" data-k="inicio"></label>
+        <label>Fin del trabajo<input class="entrada" type="datetime-local" data-k="fin" value="${ahora}"></label>
+      </div></details>
+      <div class="botones"><button class="btn primario" data-a="generar">${ico("hoja")}Generar hoja</button><button class="btn" data-a="cancelar">${cerrar ? "Cerrar el caso sin hoja" : "Cancelar"}</button></div>
+      <div data-estado style="margin-top:.6rem"></div>`;
+    $('[data-a="manual"]', t).onclick = e => { const n = $(".normas", t); n.hidden = !n.hidden; e.currentTarget.textContent = n.hidden ? "Elegir a mano" : "Que las elija la IA"; abajo(); };
+    if (mencion && NORMAS.some(([, , re]) => re.test(mencion))) { $(".normas", t).hidden = false; $('[data-a="manual"]', t).textContent = "Que las elija la IA"; }
+    $('[data-a="cancelar"]', t).onclick = async () => { r.m.remove(); if (cerrar) await cerrarCaso(); };
+    $('[data-a="generar"]', t).onclick = generar;
+    abajo();
+  };
+  const generar = async () => {
+    const manual = !$(".normas", t).hidden, normas = manual ? $$(".normas input:checked", t).map(x => x.value) : null;
+    const datos = {}; $$("[data-k]", t).forEach(x => datos[x.dataset.k] = x.value);
+    guardar("hoja_form", JSON.stringify({ tecnico: datos.tecnico, supervisor: datos.supervisor, empresa: datos.empresa, area: datos.area }));
+    $$("button, input, select", t).forEach(x => x.disabled = true);
+    const est = $("[data-estado]", t); est.className = "pasos-ia"; est.innerHTML = `<span class="ondas"><i></i><i></i><i></i></span><span>La IA está ${manual ? "" : "eligiendo las normas y "}llenando la hoja con lo que se habló…</span>`;
+    try {
+      const res = await json("/api/hojas", "POST", { conversacion_id: actual, normas, datos, idioma: idioma(), cerrar });
+      r.m.classList.remove("hoja-pendiente"); r.cuerpo.innerHTML = `<div class="quien">${esc(nombreApp)}</div>`;
+      const b = document.createElement("div"); b.className = "burbuja"; b.innerHTML = md(res.texto); r.cuerpo.appendChild(b); botonHoja(r.cuerpo, res.id);
+      if (cerrar) { mostrarEstado("resuelta"); avisoCaso(); }
+      cargarCasosLat(); abajo(); avisar(`Hoja ${res.numero} generada.`, "ok");
+      window.open(`/api/hojas/${res.id}`, "_blank");
+    } catch (e) {
+      est.className = "error-txt"; est.textContent = e.message === "sesion" ? "" : "No se pudo generar la hoja: " + e.message;
+      $$("button, input, select", t).forEach(x => x.disabled = false);
+    }
+  };
+  if (cerrar) {
+    t.innerHTML = `<h4>${ico("resuelto")}Antes de cerrar el caso</h4><div>¿Quieres generar la hoja de mantenimiento de este trabajo?</div>
+      <div class="botones"><button class="btn primario" data-a="si">${ico("hoja")}Sí, generar hoja</button><button class="btn" data-a="no">No, solo cerrar el caso</button></div>`;
+    $('[data-a="si"]', t).onclick = formulario;
+    $('[data-a="no"]', t).onclick = async () => { r.m.remove(); await cerrarCaso(); };
+    abajo();
+  } else formulario();
+}
+$("#btnHoja").onclick = () => { if (actual && !ocupado) tarjetaHoja({ cerrar: false }); };
+$("#btnResuelto").onclick = () => enviar(idioma() === "en" ? "Problem solved." : "Problema resuelto.");
+$("#enviar").onclick = () => enviar();
+$("#btnWeb").classList.toggle("on", usarWeb);
+$("#btnWeb").onclick = () => { usarWeb = !usarWeb; guardar("web", usarWeb ? "1" : "0"); $("#btnWeb").classList.toggle("on", usarWeb); avisar(usarWeb ? "También buscará en internet." : "Solo usará los manuales.", "info", 2000); };
+function ajustar() { entrada.style.height = "auto"; entrada.style.height = Math.min(entrada.scrollHeight, innerHeight * .4) + "px"; }
+function actualizarEnviar() { $("#enviar").disabled = ocupado || (!entrada.value.trim() && !pendienteImg); }
+entrada.addEventListener("input", () => { ajustar(); actualizarEnviar(); });
+entrada.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && innerWidth > 860) { e.preventDefault(); enviar(); } });
+
+/* ============================================================
+   Casos
+   ============================================================ */
+let todosCasos = [], filtroCasos = "todos";
+async function cargarCasos() {
+  try { todosCasos = await (await api("/api/conversaciones?detalle=true")).json(); pintarCasos(); }
+  catch (e) { if (e.message !== "sesion") avisar("No se pudieron cargar los casos.", "error"); }
+}
+function pintarCasos() {
+  const q = $("#buscarCasos").value.trim().toLowerCase();
+  const lista = todosCasos.filter(c => (filtroCasos === "todos" || c.estado === filtroCasos) && (!q || c.titulo.toLowerCase().includes(q)));
+  $("#tablaCasos").innerHTML = lista.map(c => `<tr data-id="${c.id}">
+      <td><div class="titulo-celda">${esc(c.titulo)}</div><small style="color:var(--suave)">Creado ${hace(c.creada)}</small></td>
+      <td><span class="insignia ${c.estado}">${c.estado === "resuelta" ? "Resuelto" : "En seguimiento"}</span></td>
+      <td class="ocultar-m tenue">${c.mensajes}</td><td class="ocultar-m tenue">${c.hojas ? `<span class="etiqueta">${c.hojas} hoja${c.hojas === 1 ? "" : "s"}</span>` : "—"}</td>
+      <td class="ocultar-m tenue">${hace(c.actualizada)}</td>
+      <td class="acc"><button class="btn chico" data-a="abrir">${ico("chat")}Abrir</button> <button class="btn chico fantasma peligro" data-a="borrar" title="Borrar">${ico("basura")}</button></td></tr>`).join("");
+  $("#vacioCasos").hidden = !!lista.length;
+  $("#vacioCasos").innerHTML = `<div class="vacio"><div class="ic">${ico("casos")}</div><b>${todosCasos.length ? "Ningún caso coincide" : "Todavía no hay casos"}</b>${todosCasos.length ? "Prueba con otra búsqueda o filtro." : "Cuando hagas un diagnóstico, aparecerá aquí."}</div>`;
+  $$("#tablaCasos tr").forEach(tr => {
+    const c = todosCasos.find(x => x.id === tr.dataset.id);
+    $('[data-a="abrir"]', tr).onclick = () => location.hash = "#/diagnostico/" + c.id;
+    $('[data-a="borrar"]', tr).onclick = async () => { if (await borrarCaso(c.id, c.titulo)) cargarCasos(); };
+  });
+}
+$("#buscarCasos").oninput = pintarCasos;
+$$("#filtroCasos button").forEach(b => b.onclick = () => { filtroCasos = b.dataset.v; marcar("#filtroCasos", filtroCasos); pintarCasos(); });
+
+/* ============================================================
+   Hojas de mantenimiento
+   ============================================================ */
+let todasHojas = [], alcanceHojas = "mias";
+async function cargarHojas() {
+  try { todasHojas = await (await api("/api/hojas" + (alcanceHojas === "todas" && yo.rol === "admin" ? "?todas=true" : ""))).json(); pintarHojas(); }
+  catch (e) { if (e.message !== "sesion") avisar("No se pudieron cargar las hojas.", "error"); }
+}
+function pintarHojas() {
+  const q = $("#buscarHojas").value.trim().toLowerCase();
+  const lista = todasHojas.filter(h => !q || [h.numero, h.titulo, h.equipo, h.tecnico, h.autor].join(" ").toLowerCase().includes(q));
+  $("#colAutor").textContent = alcanceHojas === "todas" ? "Generada por" : "Técnico";
+  $("#tablaHojas").innerHTML = lista.map(h => `<tr>
+      <td><span class="mono">${esc(h.numero)}</span></td>
+      <td><div class="titulo-celda">${esc(h.titulo)}</div>${h.equipo ? `<small style="color:var(--suave)">${esc(h.equipo)}</small>` : ""}</td>
+      <td class="ocultar-m tenue">${esc(h.tipo || "—")}</td>
+      <td class="ocultar-m">${h.normas.length ? h.normas.map(n => `<span class="etiqueta">${esc(n)}</span>`).join("") : '<span class="tenue">Básica</span>'}</td>
+      <td class="ocultar-m tenue">${esc((alcanceHojas === "todas" ? h.autor : h.tecnico) || "—")}</td>
+      <td class="ocultar-m tenue">${fechaCorta(h.creado)}</td>
+      <td class="acc"><a class="btn chico" href="/api/hojas/${h.id}" target="_blank" rel="noopener">${ico("imprimir")}Abrir</a>${h.conversacion_id && alcanceHojas === "mias" ? ` <a class="btn chico fantasma" href="#/diagnostico/${h.conversacion_id}" title="Ver el caso">${ico("chat")}</a>` : ""}</td></tr>`).join("");
+  $("#vacioHojas").hidden = !!lista.length;
+  $("#vacioHojas").innerHTML = `<div class="vacio"><div class="ic">${ico("hoja")}</div><b>${todasHojas.length ? "Ninguna hoja coincide" : "Todavía no hay hojas"}</b>${todasHojas.length ? "Prueba con otra búsqueda." : "Al cerrar un caso, la app te ofrece generar la hoja de mantenimiento."}</div>`;
+}
+$("#buscarHojas").oninput = pintarHojas;
+$$("#alcanceHojas button").forEach(b => b.onclick = () => { alcanceHojas = b.dataset.v; marcar("#alcanceHojas", alcanceHojas); cargarHojas(); });
+
+/* ============================================================
+   Manuales
+   ============================================================ */
+let tipoManual = "variador", pdfsElegidos = [], sondeo = null;
+$$("#tipoManual button").forEach(b => b.onclick = () => { tipoManual = b.dataset.v; marcar("#tipoManual", tipoManual); });
+function elegirPdfs(lista) {
+  pdfsElegidos = [...lista].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  const mb = pdfsElegidos.reduce((a, f) => a + f.size, 0) / 1048576;
+  $("#zonaTxt").textContent = pdfsElegidos.length ? `${pdfsElegidos.length} PDF elegido${pdfsElegidos.length === 1 ? "" : "s"} · ${mb.toFixed(1)} MB: ${pdfsElegidos.map(f => f.name).join(", ")}` : "Toca para elegir uno o varios PDF, o arrástralos aquí";
+  $("#btnSubir").disabled = !pdfsElegidos.length;
+}
+$("#archivosPdf").onchange = e => elegirPdfs(e.target.files);
+const zonaPdf = $("#zonaPdf");
+zonaPdf.addEventListener("dragover", e => { e.preventDefault(); zonaPdf.classList.add("encima"); });
+zonaPdf.addEventListener("dragleave", () => zonaPdf.classList.remove("encima"));
+zonaPdf.addEventListener("drop", e => { e.preventDefault(); zonaPdf.classList.remove("encima"); elegirPdfs(e.dataTransfer.files); });
+function mensajeSubida(t, error = false) { const m = $("#msgSubida"); m.textContent = t; m.style.color = error ? "var(--peligro)" : "var(--suave)"; }
+$("#btnSubir").onclick = () => {
+  if (!pdfsElegidos.length) return;
+  const fd = new FormData(); fd.append("equipo", tipoManual);
+  for (const f of pdfsElegidos) fd.append("archivos", f, f.name);
+  const xhr = new XMLHttpRequest(); xhr.open("POST", "/api/manuales");
+  const barra = $("#progreso"); barra.hidden = false; barra.firstElementChild.style.width = "0";
+  $("#btnSubir").disabled = true; mensajeSubida("Subiendo…");
+  xhr.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); barra.firstElementChild.style.width = p + "%"; mensajeSubida(`Subiendo… ${p}%`); } };
+  xhr.onload = () => {
+    barra.hidden = true; let d = {}; try { d = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200) {
+      mensajeSubida(""); avisar(`Recibido: ${d.aceptados.join(", ")}. Se está procesando.`, "ok", 6000);
+      if (d.rechazados?.length) avisar("No se aceptaron: " + d.rechazados.join("; "), "aviso-a", 8000);
+      pdfsElegidos = []; $("#archivosPdf").value = ""; elegirPdfs([]); cargarManuales();
+    } else if (xhr.status === 401) { sesionTerminada(); }
+    else { mensajeSubida("No se pudo subir: " + (d.detail || xhr.status), true); $("#btnSubir").disabled = false; }
+  };
+  xhr.onerror = () => { barra.hidden = true; mensajeSubida("Se cortó la conexión al subir.", true); $("#btnSubir").disabled = false; };
+  xhr.send(fd);
+};
+async function borrarManual(fuente, titulo) {
+  if (!(await confirmar("Quitar manual", `Se quitará <b>${esc(titulo)}</b> de la base de conocimiento. La IA dejará de usarlo en sus respuestas.`, "Quitar", true))) return;
+  try { await api(`/api/manuales?fuente=${encodeURIComponent(fuente)}`, { method: "DELETE" }); avisar("Manual quitado.", "ok"); cargarManuales(); revisarServidor(); }
+  catch (e) { if (e.message !== "sesion") avisar("No se pudo quitar: " + e.message, "error"); }
+}
+const GRUPOS_MAN = { variador: ["cpu", "Variadores de frecuencia"], motor: ["engrane", "Motores eléctricos"], general: ["hoja", "Otros documentos"] };
+async function cargarManuales() {
+  try {
+    const d = await (await api("/api/manuales")).json();
+    const cont = $("#listaManuales"), enCola = new Set(d.cola.map(c => c.nombre)), grupos = {};
+    for (const m of d.manuales) if (!enCola.has(m.fuente)) (grupos[m.equipo || "general"] ??= []).push({ ...m, estado: "listo" });
+    for (const c of d.cola) (grupos[c.equipo] ??= []).push({ fuente: c.nombre, titulo: c.nombre.replace(/\.pdf$/i, ""), estado: c.estado, error: c.error, equipo: c.equipo });
+    const orden = ["variador", "motor", "general"].filter(k => grupos[k]);
+    cont.innerHTML = orden.length ? "" : `<div class="vacio"><div class="ic">${ico("libro")}</div><b>Todavía no hay manuales</b>${d.puede_editar ? "Sube el primero arriba." : "El administrador puede subirlos."}</div>`;
+    for (const k of orden) {
+      cont.insertAdjacentHTML("beforeend", `<div class="titulo-grupo">${ico(GRUPOS_MAN[k][0])}${GRUPOS_MAN[k][1]} <span>(${grupos[k].length})</span></div>`);
+      const rej = document.createElement("div"); rej.className = "rejilla-manuales"; cont.appendChild(rej);
+      for (const m of grupos[k]) {
+        const det = m.estado === "listo" ? `${m.fragmentos} fragmento${m.fragmentos === 1 ? "" : "s"} · ${hace(m.creado)}` : m.estado === "procesando" ? "Procesando…" : m.estado === "en cola" ? "En cola" : (m.error || "Error");
+        const t = document.createElement("div"); t.className = "tarjeta-manual " + (k === "motor" ? "motor" : "");
+        t.innerHTML = `<div class="ic">PDF</div><div class="t"><b title="${esc(m.fuente)}">${esc(m.titulo)}</b><small class="${m.estado === "error" ? "error" : ""}">${m.estado === "procesando" ? '<span class="girar" style="display:inline-block;width:.8em;height:.8em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gira .7s linear infinite;vertical-align:-.1em"></span> ' : ""}${esc(det)}</small></div>`;
+        if (d.puede_editar && m.estado !== "procesando") { const x = document.createElement("button"); x.className = "btn icono fantasma chico peligro"; x.title = "Quitar manual"; x.innerHTML = ico("basura"); x.onclick = () => borrarManual(m.fuente, m.titulo); t.appendChild(x); }
+        rej.appendChild(t);
+      }
+    }
+    clearTimeout(sondeo);
+    if (d.cola.some(c => c.estado !== "error") && vistaActual === "manuales") sondeo = setTimeout(() => { cargarManuales(); revisarServidor(); }, 4000);
+  } catch (e) { if (e.message !== "sesion") $("#listaManuales").textContent = "No se pudo leer la lista de manuales."; }
+}
+
+/* ============================================================
+   Usuarios (administrador)
+   ============================================================ */
+let usuarios = [];
+async function cargarUsuarios() {
+  try { usuarios = await (await api("/api/usuarios")).json(); pintarUsuarios(); }
+  catch (e) { if (e.message !== "sesion") avisar(e.message, "error"); }
+}
+function pintarUsuarios() {
+  $("#tablaUsuarios").innerHTML = usuarios.map(u => `<tr data-id="${u.id}">
+    <td><div class="persona"><div class="avatar">${esc(iniciales(u.nombre))}</div><div><b>${esc(u.nombre)}${u.id === yo.id ? ' <span class="etiqueta">Tú</span>' : ""}</b><small>@${esc(u.usuario)}${u.cargo ? " · " + esc(u.cargo) : ""}</small></div></div></td>
+    <td><span class="insignia sin-punto ${u.rol}">${u.rol === "admin" ? "Administrador" : "Técnico"}</span></td>
+    <td class="ocultar-m">${u.activo ? (u.debe_cambiar ? '<span class="insignia abierta">Clave temporal</span>' : '<span class="insignia resuelta">Activo</span>') : '<span class="insignia inactivo">Desactivado</span>'}</td>
+    <td class="ocultar-m tenue">${u.casos}</td>
+    <td class="ocultar-m tenue">${u.ultimo_acceso ? hace(u.ultimo_acceso) : "Nunca"}</td>
+    <td class="acc"><button class="btn chico" data-a="editar">${ico("lapiz")}Editar</button> <button class="btn chico fantasma" data-a="clave" title="Restablecer contraseña">${ico("llave")}</button>${u.id !== yo.id ? ` <button class="btn chico fantasma peligro" data-a="borrar" title="Borrar">${ico("basura")}</button>` : ""}</td></tr>`).join("");
+  $$("#tablaUsuarios tr").forEach(tr => {
+    const u = usuarios.find(x => x.id === +tr.dataset.id);
+    $('[data-a="editar"]', tr).onclick = () => editarUsuario(u);
+    $('[data-a="clave"]', tr).onclick = () => restablecerClave(u);
+    $('[data-a="borrar"]', tr)?.addEventListener("click", () => borrarUsuario(u));
+  });
+}
+function claveAleatoria() {
+  const a = "abcdefghjkmnpqrstuvwxyz", n = "23456789", A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const r = s => s[crypto.getRandomValues(new Uint32Array(1))[0] % s.length];
+  return [r(A), r(a), r(a), r(a), r(n), r(n), r(a), r(A), r(n), r(a)].join("");
+}
+async function mostrarCredenciales(usuario, clave) {
+  await dialogo({ icono: "llave", titulo: "Comparte estos datos", html: `<p>Entrégale a la persona su usuario y contraseña temporal. Al entrar por primera vez, la app le pedirá crear su propia contraseña.</p>
+    <div class="panel" style="padding:1rem;display:grid;gap:.4rem;font-size:.95em"><div>Usuario: <span class="mono">${esc(usuario)}</span></div><div>Contraseña temporal: <span class="mono">${esc(clave)}</span></div><div style="color:var(--suave);font-size:.85em">Enlace: ${esc(location.origin)}</div></div>`,
+    botones: [{ txt: "Copiar datos", valor: "copiar", icono: "copiar" }, { txt: "Listo", clase: "primario", valor: true }],
+    alEnviar: async (d, v) => { if (v === "copiar") { await navigator.clipboard.writeText(`${nombreApp}\n${location.origin}\nUsuario: ${usuario}\nContraseña temporal: ${clave}`).catch(() => {}); avisar("Datos copiados.", "ok", 2000); throw new Error(""); } return true; } });
+}
+$("#nuevoUsuario").onclick = async () => {
+  const clave = claveAleatoria();
+  const r = await dialogo({
+    icono: "usuarios", titulo: "Nuevo usuario", ancho: "560px",
+    html: `<form class="form-ajustes">
+      <div class="fila-2"><label class="campo">Nombre completo<input class="entrada" name="nombre" required></label><label class="campo">Cargo<input class="entrada" name="cargo" placeholder="Técnico electricista"></label></div>
+      <div class="fila-2"><label class="campo">Usuario<input class="entrada" name="usuario" required autocapitalize="none" spellcheck="false" placeholder="ej. kennet.flores"></label>
+        <label class="campo">Rol<select class="entrada" name="rol"><option value="tecnico">Técnico</option><option value="admin">Administrador</option></select></label></div>
+      <label class="campo">Contraseña temporal<input class="entrada mono" name="clave" value="${clave}" required><small>La persona la cambiará al entrar por primera vez.</small></label>
+      <div class="error-txt"></div></form>`,
+    botones: [{ txt: "Cancelar", valor: false }, { txt: "Crear usuario", clase: "primario", valor: true }],
+    alEnviar: async d => { await json("/api/usuarios", "POST", d); return d; },
+  });
+  if (r) { avisar(`Usuario ${r.usuario} creado.`, "ok"); cargarUsuarios(); mostrarCredenciales(r.usuario.trim(), r.clave); }
+};
+async function editarUsuario(u) {
+  const propio = u.id === yo.id;
+  const r = await dialogo({
+    icono: "lapiz", titulo: `Editar a ${u.nombre}`,
+    html: `<form class="form-ajustes">
+      <div class="fila-2"><label class="campo">Nombre<input class="entrada" name="nombre" value="${esc(u.nombre)}" required></label><label class="campo">Cargo<input class="entrada" name="cargo" value="${esc(u.cargo || "")}"></label></div>
+      <div class="fila-2"><label class="campo">Rol<select class="entrada" name="rol" ${propio ? "disabled" : ""}><option value="tecnico" ${u.rol === "tecnico" ? "selected" : ""}>Técnico</option><option value="admin" ${u.rol === "admin" ? "selected" : ""}>Administrador</option></select></label>
+        <label class="campo">Estado<select class="entrada" name="activo" ${propio ? "disabled" : ""}><option value="1" ${u.activo ? "selected" : ""}>Activo</option><option value="0" ${u.activo ? "" : "selected"}>Desactivado (no puede entrar)</option></select></label></div>
+      ${propio ? '<small style="color:var(--suave)">No puedes cambiar tu propio rol ni desactivar tu cuenta.</small>' : ""}
+      <div class="error-txt"></div></form>`,
+    botones: [{ txt: "Cancelar", valor: false }, { txt: "Guardar", clase: "primario", valor: true }],
+    alEnviar: async d => json(`/api/usuarios/${u.id}`, "PATCH", { nombre: d.nombre, cargo: d.cargo, ...(propio ? {} : { rol: d.rol, activo: d.activo === "1" }) }),
+  });
+  if (r) { avisar("Usuario actualizado.", "ok"); if (propio) { yo = { ...yo, ...r }; pintarYo(); } cargarUsuarios(); }
+}
+async function restablecerClave(u) {
+  const clave = claveAleatoria();
+  const r = await dialogo({
+    icono: "llave", titulo: "Restablecer contraseña",
+    html: `<p>Se le pondrá una contraseña temporal a <b>${esc(u.nombre)}</b> y se cerrarán sus sesiones abiertas.</p><form class="form-ajustes"><label class="campo">Contraseña temporal<input class="entrada mono" name="clave" value="${clave}" required></label><div class="error-txt"></div></form>`,
+    botones: [{ txt: "Cancelar", valor: false }, { txt: "Restablecer", clase: "primario", valor: true }],
+    alEnviar: async d => { await json(`/api/usuarios/${u.id}/clave`, "POST", { clave: d.clave }); return d.clave; },
+  });
+  if (r) { cargarUsuarios(); if (u.id !== yo.id) mostrarCredenciales(u.usuario, r); else avisar("Contraseña actualizada.", "ok"); }
+}
+async function borrarUsuario(u) {
+  if (!(await confirmar("Borrar usuario", `Se borrará la cuenta de <b>${esc(u.nombre)}</b>. Ya no podrá entrar. Sus casos y hojas se conservan en la base de datos.`, "Borrar usuario", true))) return;
+  try { await api(`/api/usuarios/${u.id}`, { method: "DELETE" }); avisar("Usuario borrado.", "ok"); cargarUsuarios(); }
+  catch (e) { if (e.message !== "sesion") avisar(e.message, "error"); }
+}
+
+/* ============================================================
+   Ajustes y app instalable
+   ============================================================ */
+let eventoInstalar = null;
+const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const instalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); eventoInstalar = e; $('[data-accion="instalar"]').hidden = false; });
+addEventListener("appinstalled", () => { eventoInstalar = null; $('[data-accion="instalar"]').hidden = true; avisar("App instalada. Ábrela desde su ícono.", "ok"); cargarAjustes(); });
+async function instalar() {
+  if (eventoInstalar) { eventoInstalar.prompt(); await eventoInstalar.userChoice; eventoInstalar = null; return; }
+  const pasos = esIOS ? "En iPhone (Safari): toca <b>Compartir</b> <span style='font-size:1.1em'>⎋</span> › <b>Agregar a pantalla de inicio</b> › <b>Agregar</b>."
+    : /Android/.test(navigator.userAgent) ? "En Android (Chrome): toca el menú <b>⋮</b> › <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>."
+      : "En la PC (Chrome, Edge o Brave): haz clic en el ícono de <b>instalar</b> al final de la barra de direcciones, o en el menú › <b>Instalar " + esc(nombreApp) + "</b>.";
+  dialogo({ icono: "descargar", titulo: "Instalar la app", html: `<p>${pasos}</p><p>Necesitas abrirla con el enlace <b>https://</b> del túnel (o en localhost en la PC servidor).</p>` });
+}
+$("#btnInstalar").onclick = instalar;
+function cargarAjustes() {
+  pintarYo(); llenarVoces();
+  $("#txtInstalar").textContent = instalada() ? "Ya la estás usando como app instalada." : "Ábrela como una app, con su propio ícono y sin la barra del navegador.";
+  $("#btnInstalar").hidden = instalada();
+  const s = servidor;
+  $("#infoServidor").textContent = `${location.host} · ${s.modo === "nube" ? "en la nube" : "en esta red"} · IA ${s.ollama ? (s.modelo || "—") : "sin conexión"} · base ${s.db || "—"}`;
+}
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+arrancar();

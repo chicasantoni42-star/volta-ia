@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Volta IA · Asistente de Variadores y Motores</title>
+<meta name="description" content="Diagnóstico de fallas de variadores de frecuencia y motores industriales con inteligencia artificial.">
+<meta name="theme-color" content="#fafafa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Volta IA">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+<script>try { const t = localStorage.getItem("tema") || "sistema"; document.documentElement.dataset.tema = t === "sistema" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro") : t; } catch (e) {}</script>
+</head>
+<body>
+
+<!-- ============ Pantalla de carga ============ -->
+<div id="carga">
+  <div class="centro">
+    <img src="/static/icono-192.png" alt="">
+    <b class="nombre-app">Volta IA</b>
+    <div class="barrita"><i></i></div>
+    <small id="cargaTxt">Conectando con el servidor…</small>
+  </div>
+</div>
+
+<!-- ============ Acceso: iniciar sesión / primera configuración ============ -->
+<section id="acceso" hidden>
+  <div class="acceso-marca">
+    <canvas id="lienzoAcceso"></canvas>
+    <div class="logo-fila"><img src="/static/icono-192.png" alt=""><span class="nombre-app">Volta IA</span></div>
+    <div>
+      <h1>Diagnóstico inteligente de <span>variadores y motores</span></h1>
+      <p class="lema">Describe la falla, mándale una foto o háblale. La IA busca en los manuales del fabricante y te guía paso a paso hasta resolverla.</p>
+      <div class="rasgos">
+        <div class="rasgo"><div class="ic" data-i="cpu"></div><div><b>IA local y privada</b><small>Los modelos corren en tu propio servidor, sin pagar la nube.</small></div></div>
+        <div class="rasgo"><div class="ic" data-i="camara"></div><div><b>Lee fotos y placas</b><small>Códigos de falla en pantalla, placas de datos y daños visibles.</small></div></div>
+        <div class="rasgo"><div class="ic" data-i="hoja"></div><div><b>Hojas de mantenimiento</b><small>Con formato ISO 9001, 55001, 14224, OSHA e ISO 45001.</small></div></div>
+      </div>
+    </div>
+    <div class="acceso-pie">Proyecto final · Inteligencia Artificial · UTH</div>
+  </div>
+
+  <div class="acceso-form">
+    <div class="tarjeta-acceso">
+      <div class="logo-fila logo-movil"><img src="/static/icono-192.png" alt=""><span class="nombre-app">Volta IA</span></div>
+
+      <div id="formEntrar">
+        <h2>Iniciar sesión</h2>
+        <p>Entra con tu usuario para continuar.</p>
+        <form id="fEntrar" autocomplete="on">
+          <label class="campo">Usuario
+            <div class="con-icono"><span data-i="usuario"></span><input class="entrada" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          </label>
+          <label class="campo">Contraseña
+            <div class="con-icono"><span data-i="candado"></span><input class="entrada" name="clave" type="password" autocomplete="current-password" required><button type="button" class="ver-clave" aria-label="Mostrar contraseña" data-i="ojo"></button></div>
+          </label>
+          <label class="check"><input type="checkbox" name="recordar" checked> Mantener la sesión iniciada en este dispositivo</label>
+          <div class="error-txt" id="errEntrar"></div>
+          <button class="btn primario bloque" style="padding:.8rem">Entrar</button>
+        </form>
+        <div class="nota-acceso">¿Olvidaste tu contraseña? Pídele al administrador que te la restablezca.</div>
+        <ul class="rasgos-mini"><li><span data-i="cpu"></span>Diagnóstico con IA</li><li><span data-i="camara"></span>Lee fotos y placas</li><li><span data-i="hoja"></span>Hojas de mantenimiento ISO</li></ul>
+      </div>
+
+      <div id="formConfigurar" hidden>
+        <h2>Configura <span class="nombre-app">Volta IA</span></h2>
+        <p>Es la primera vez que se abre la app. Crea la cuenta de <b>administrador</b>: con ella vas a crear los usuarios de los técnicos y subir manuales.</p>
+        <form id="fConfigurar" autocomplete="off">
+          <div class="fila-2">
+            <label class="campo">Nombre completo<input class="entrada" name="nombre" required autocomplete="name"></label>
+            <label class="campo"><span>Cargo <small>(opcional)</small></span><input class="entrada" name="cargo" placeholder="Jefe de mantenimiento"></label>
+          </div>
+          <label class="campo">Usuario
+            <div class="con-icono"><span data-i="usuario"></span><input class="entrada" name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ej. antoni.villanueva"></div>
+          </label>
+          <div class="fila-2">
+            <label class="campo">Contraseña
+              <div class="con-icono"><span data-i="candado"></span><input class="entrada" name="clave" type="password" required autocomplete="new-password"><button type="button" class="ver-clave" aria-label="Mostrar contraseña" data-i="ojo"></button></div>
+              <div class="fuerza"><i></i></div>
+            </label>
+            <label class="campo">Repetir contraseña
+              <div class="con-icono"><span data-i="candado"></span><input class="entrada" name="clave2" type="password" required autocomplete="new-password"></div>
+            </label>
+          </div>
+          <div class="aviso-caja"><span data-i="escudo"></span><div>Mínimo 8 caracteres, con letras y números. Los casos que ya existían en este servidor pasarán a esta cuenta.</div></div>
+          <div class="error-txt" id="errConfigurar"></div>
+          <button class="btn primario bloque" style="padding:.8rem">Crear cuenta y entrar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ La app ============ -->
+<div id="app" hidden>
+  <nav id="nav" aria-label="Menú principal">
+    <div class="logo-fila"><img src="/static/icono-192.png" alt=""><div><span class="nombre-app">Volta IA</span><small>Variadores y motores</small></div></div>
+    <a class="nav-item" href="#/inicio" data-v="inicio"><span data-i="inicio"></span>Inicio</a>
+    <a class="nav-item" href="#/diagnostico" data-v="diagnostico"><span data-i="chat"></span>Diagnóstico</a>
+    <a class="nav-item" href="#/casos" data-v="casos"><span data-i="casos"></span>Casos<span class="cuenta" id="cuentaAbiertos" hidden></span></a>
+    <a class="nav-item" href="#/hojas" data-v="hojas"><span data-i="hoja"></span>Hojas de mantenimiento</a>
+    <div class="nav-sec">Base de conocimiento</div>
+    <a class="nav-item" href="#/manuales" data-v="manuales"><span data-i="libro"></span>Manuales</a>
+    <div class="nav-sec solo-admin">Administración</div>
+    <a class="nav-item solo-admin" href="#/usuarios" data-v="usuarios"><span data-i="usuarios"></span>Usuarios</a>
+    <a class="nav-item" href="#/ajustes" data-v="ajustes"><span data-i="ajustes"></span>Ajustes</a>
+    <div class="nav-esp"></div>
+    <div class="tarjeta-yo">
+      <div class="avatar" data-avatar></div>
+      <div class="t"><b data-nombre></b><small data-rol></small></div>
+      <button id="salirNav" title="Cerrar sesión" data-i="salir"></button>
+    </div>
+  </nav>
+  <div id="velo"></div>
+
+  <div id="area">
+    <header id="barraSup">
+      <button class="btn icono fantasma" id="btnMenu" aria-label="Abrir menú" data-i="menu"></button>
+      <div class="titulo-vista"><b id="tituloVista">Inicio</b><small id="subVista"></small></div>
+      <div class="sup-esp"></div>
+      <div class="pastilla-estado" id="pastilla" title="Estado de la IA"><i></i><span>Conectando…</span></div>
+      <button class="btn icono fantasma" id="btnTema" title="Cambiar tema"></button>
+      <div class="menu-usuario">
+        <button id="btnUsuario" aria-haspopup="menu"><div class="avatar" data-avatar></div><span class="nombre-sup" data-nombre style="font-weight:600;font-size:.9em"></span><span data-i="abajo"></span></button>
+        <div class="desplegable" id="menuUsuario" hidden role="menu">
+          <div class="cab"><b data-nombre></b><small data-usuario></small></div>
+          <a href="#/ajustes"><span data-i="usuario"></span>Mi cuenta</a>
+          <button data-accion="clave"><span data-i="llave"></span>Cambiar contraseña</button>
+          <button data-accion="instalar" hidden><span data-i="descargar"></span>Instalar la app</button>
+          <button data-accion="salir" class="peligro"><span data-i="salir"></span>Cerrar sesión</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="vistas">
+      <!-- INICIO -->
+      <section class="vista" id="vInicio" hidden>
+        <div class="contenedor">
+          <div class="hero">
+            <svg class="fondo" hidden viewBox="0 0 220 160" aria-hidden="true"><rect x="80" y="18" width="50" height="24" rx="4" fill="none" stroke="#fff" stroke-width="5"/><rect x="40" y="42" width="126" height="84" rx="18" fill="none" stroke="#fff" stroke-width="5"/><path d="M60 52v64M78 52v64M96 52v64M114 52v64M132 52v64M150 52v64" stroke="#fff" stroke-width="4"/><rect x="166" y="72" width="40" height="22" rx="4" fill="none" stroke="#fff" stroke-width="5"/><circle cx="22" cy="84" r="18" fill="none" stroke="#fff" stroke-width="5"/></svg>
+            <div><h1 id="saludo">Hola</h1><p id="saludoSub">¿Qué equipo vamos a revisar hoy?</p></div>
+            <div class="acciones-hero">
+              <a class="btn blanco" href="#/diagnostico/nuevo"><span data-i="mas"></span>Nuevo diagnóstico</a>
+              <button class="btn" id="heroPlaca"><span data-i="camara"></span>Leer placa de un motor</button>
+            </div>
+          </div>
+          <div class="kpis">
+            <div class="panel kpi"><div class="ic" data-i="reloj"></div><div><b data-kpi="abiertos">0</b><small>Casos en seguimiento</small></div></div>
+            <div class="panel kpi"><div class="ic" data-i="resuelto"></div><div><b data-kpi="resueltos">0</b><small>Casos resueltos</small></div></div>
+            <div class="panel kpi"><div class="ic" data-i="hoja"></div><div><b data-kpi="hojas">0</b><small>Hojas generadas</small></div></div>
+            <div class="panel kpi"><div class="ic" data-i="libro"></div><div><b data-kpi="manuales">0</b><small>Manuales en la base</small></div></div>
+          </div>
+          <div class="rejilla-panel">
+            <div style="display:grid;gap:1.2rem">
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="actividad"></span>Actividad de los últimos 14 días</h3><small class="tenue" id="totalActividad" style="color:var(--suave)"></small></div>
+                <div class="panel-cuerpo"><div class="grafica" id="grafica"></div></div>
+              </div>
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="casos"></span>Casos recientes</h3><a class="btn chico fantasma" href="#/casos">Ver todos<span data-i="derecha"></span></a></div>
+                <div class="lista-casos" id="recientes"></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-cab"><h3><span data-i="cpu"></span>Estado del sistema</h3><button class="btn icono fantasma chico" id="refrescarEstado" title="Actualizar" data-i="recargar"></button></div>
+              <div class="panel-cuerpo estado-lista" id="estadoSistema"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIAGNÓSTICO -->
+      <section class="vista sin-pad" id="vDiagnostico" hidden>
+        <aside id="casosLat">
+          <div class="arriba">
+            <button class="btn primario bloque" id="nuevoCaso"><span data-i="mas"></span>Nuevo diagnóstico</button>
+            <div class="con-icono"><span data-i="buscar"></span><input class="entrada" id="buscarLat" placeholder="Buscar caso…" style="padding-top:.5rem;padding-bottom:.5rem;font-size:.92rem"></div>
+          </div>
+          <div id="listaCasosLat"></div>
+        </aside>
+        <div id="zonaChat">
+          <div id="cabChat">
+            <button class="btn icono fantasma" id="btnCasosMovil" title="Ver casos" data-i="casos"></button>
+            <div class="t"><b id="tituloCaso">Nuevo diagnóstico</b></div>
+            <span id="chipEstado" class="insignia" hidden></span>
+            <button class="btn chico" id="btnHoja" hidden title="Generar la hoja de mantenimiento de este caso"><span data-i="hoja"></span><span class="txt">Hoja</span></button>
+            <button class="btn chico" id="btnResuelto" hidden style="color:var(--ok)"><span data-i="check"></span><span class="txt">Marcar resuelto</span></button>
+          </div>
+          <div id="chat"><div class="col-chat" id="col"></div></div>
+          <div id="pie">
+            <div class="caja">
+              <div id="previa" hidden><div class="previa-img"><img alt="Imagen adjunta"><button class="x" id="quitarImg" title="Quitar imagen" data-i="x"></button></div>
+                <button class="accion" id="modoEspecs" title="Leer la placa de la foto y darte la lista de especificaciones en orden"><span data-i="hoja"></span>Leer especificaciones</button></div>
+              <textarea id="entrada" rows="1" placeholder="Describe la falla del variador o del motor…"></textarea>
+              <div class="barra-caja">
+                <button class="boton-r" id="btnAdjuntar" title="Adjuntar foto (código de falla, placa o daño)" data-i="clip"></button>
+                <input type="file" id="archivoImg" accept="image/*" hidden>
+                <button class="boton-r" id="btnMic" title="Mensaje de voz" data-i="mic"></button>
+                <span id="reloj" hidden>0:00</span><span id="nivel" hidden title="Nivel del micrófono"><i></i></span>
+                <button class="chip-web on" id="btnWeb" title="Buscar también en internet"><span data-i="globo"></span><span class="txt">Buscar en la web</span></button>
+                <div class="esp"></div>
+                <button id="enviar" aria-label="Enviar" disabled data-i="enviar"></button>
+              </div>
+            </div>
+            <div class="nota-chat">Es una ayuda: verifica cada paso, desenergiza y aplica bloqueo y etiquetado antes de medir o abrir equipos.</div>
+          </div>
+          <div id="soltar"><span data-i="imagen"></span>Suelta la imagen aquí</div>
+        </div>
+      </section>
+
+      <!-- CASOS -->
+      <section class="vista" id="vCasos" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Casos</h1><p>Todos tus diagnósticos, en seguimiento y resueltos.</p></div><a class="btn primario" href="#/diagnostico/nuevo"><span data-i="mas"></span>Nuevo diagnóstico</a></div>
+          <div class="panel">
+            <div class="barra-herr">
+              <div class="con-icono"><span data-i="buscar"></span><input class="entrada" id="buscarCasos" placeholder="Buscar por equipo, código o descripción…"></div>
+              <div class="segmento" id="filtroCasos"><button data-v="todos" class="on">Todos</button><button data-v="abierta">En seguimiento</button><button data-v="resuelta">Resueltos</button></div>
+            </div>
+            <div class="tabla-env"><table class="tabla"><thead><tr><th>Caso</th><th>Estado</th><th class="ocultar-m">Mensajes</th><th class="ocultar-m">Hojas</th><th class="ocultar-m">Actualizado</th><th></th></tr></thead><tbody id="tablaCasos"></tbody></table></div>
+            <div id="vacioCasos" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOJAS -->
+      <section class="vista" id="vHojas" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Hojas de mantenimiento</h1><p>Órdenes de trabajo generadas al cerrar los casos. Ábrelas para imprimir o guardar en PDF.</p></div>
+            <div class="segmento solo-admin" id="alcanceHojas"><button data-v="mias" class="on">Mías</button><button data-v="todas">Todo el equipo</button></div></div>
+          <div class="panel">
+            <div class="barra-herr"><div class="con-icono"><span data-i="buscar"></span><input class="entrada" id="buscarHojas" placeholder="Buscar por número, equipo o técnico…"></div></div>
+            <div class="tabla-env"><table class="tabla"><thead><tr><th>N.º de orden</th><th>Caso / equipo</th><th class="ocultar-m">Tipo</th><th class="ocultar-m">Normas</th><th class="ocultar-m" id="colAutor">Técnico</th><th class="ocultar-m">Fecha</th><th></th></tr></thead><tbody id="tablaHojas"></tbody></table></div>
+            <div id="vacioHojas" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MANUALES -->
+      <section class="vista" id="vManuales" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Manuales</h1><p>La base de conocimiento de la IA. Las respuestas citan estos documentos como [M1], [M2]…</p></div></div>
+          <div class="panel solo-admin" style="margin-bottom:1.2rem">
+            <div class="panel-cab"><h3><span data-i="subir"></span>Subir manuales nuevos (PDF)</h3></div>
+            <div class="panel-cuerpo" style="display:grid;gap:.9rem">
+              <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap"><b style="font-size:.9em">Tipo de equipo</b>
+                <div class="segmento" id="tipoManual"><button data-v="variador" class="on"><span data-i="cpu"></span>Variador</button><button data-v="motor"><span data-i="engrane"></span>Motor</button></div></div>
+              <label class="zona-pdf" id="zonaPdf"><input type="file" id="archivosPdf" accept="application/pdf,.pdf" multiple hidden><div class="ic" data-i="subir"></div><b id="zonaTxt">Toca para elegir uno o varios PDF, o arrástralos aquí</b><small>Un manual grande puede tardar varios minutos en procesarse; el chat sigue funcionando.</small></label>
+              <div class="progreso" id="progreso" hidden><div></div></div>
+              <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap"><button class="btn primario" id="btnSubir" disabled><span data-i="subir"></span>Subir y procesar</button><span id="msgSubida" style="font-size:.88em;color:var(--suave)"></span></div>
+            </div>
+          </div>
+          <div class="aviso-caja solo-tecnico" style="margin-bottom:1.2rem"><span data-i="info"></span><div>Solo el administrador puede subir o quitar manuales. Si necesitas el manual de un equipo nuevo, pídeselo.</div></div>
+          <div class="panel"><div class="panel-cuerpo" id="listaManuales">Cargando…</div></div>
+        </div>
+      </section>
+
+      <!-- USUARIOS -->
+      <section class="vista" id="vUsuarios" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Usuarios</h1><p>Cuentas del equipo de mantenimiento. Los técnicos solo ven sus propios casos y hojas.</p></div><button class="btn primario" id="nuevoUsuario"><span data-i="mas"></span>Nuevo usuario</button></div>
+          <div class="panel"><div class="tabla-env"><table class="tabla"><thead><tr><th>Persona</th><th>Rol</th><th class="ocultar-m">Estado</th><th class="ocultar-m">Casos</th><th class="ocultar-m">Último acceso</th><th></th></tr></thead><tbody id="tablaUsuarios"></tbody></table></div></div>
+        </div>
+      </section>
+
+      <!-- AJUSTES -->
+      <section class="vista" id="vAjustes" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Ajustes</h1><p>Tu cuenta, la apariencia y la voz de la app.</p></div></div>
+          <div class="rejilla-ajustes">
+            <div style="display:grid;gap:1.2rem">
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="usuario"></span>Mi cuenta</h3></div>
+                <div class="panel-cuerpo">
+                  <div class="perfil-cab"><div class="avatar g" data-avatar></div><div><b data-nombre></b><small data-usuario></small></div></div>
+                  <form class="form-ajustes" id="fPerfil">
+                    <div class="fila-2"><label class="campo">Nombre<input class="entrada" name="nombre" required></label><label class="campo">Cargo<input class="entrada" name="cargo"></label></div>
+                    <div><button class="btn primario">Guardar cambios</button></div>
+                  </form>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="escudo"></span>Seguridad</h3></div>
+                <div class="panel-cuerpo">
+                  <div class="fila-ajuste"><div class="t"><b>Contraseña</b><small>Cámbiala si crees que alguien más la conoce.</small></div><button class="btn" data-accion="clave"><span data-i="llave"></span>Cambiar contraseña</button></div>
+                  <div class="fila-ajuste"><div class="t"><b>Sesión</b><small>Cierra la sesión en este dispositivo.</small></div><button class="btn peligro" data-accion="salir"><span data-i="salir"></span>Cerrar sesión</button></div>
+                </div>
+              </div>
+            </div>
+            <div style="display:grid;gap:1.2rem">
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="sol"></span>Apariencia</h3></div>
+                <div class="panel-cuerpo">
+                  <div class="fila-ajuste"><div class="t"><b>Tema</b><small>Claro, oscuro o según tu dispositivo.</small></div><div class="segmento" id="temas"><button data-v="claro"><span data-i="sol"></span>Claro</button><button data-v="oscuro"><span data-i="luna"></span>Oscuro</button><button data-v="sistema"><span data-i="monitor"></span>Auto</button></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Tamaño de letra</b></div><div class="segmento" id="letras"><button data-v="14">A−</button><button data-v="15">A</button><button data-v="17">A+</button></div></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="volumen"></span>Voz e idioma</h3></div>
+                <div class="panel-cuerpo">
+                  <div class="fila-ajuste"><div class="t"><b>Idioma de respuestas y voz</b></div><div class="segmento" id="idiomas"><button data-v="es">Español (Latam)</button><button data-v="en">English (US)</button></div></div>
+                  <div class="fila-ajuste"><div class="t" style="flex:1"><b>Voz para leer respuestas</b><select class="entrada" id="selVoz" style="margin-top:.4rem"></select></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Velocidad de la voz</b></div><div class="segmento" id="velocidades"><button data-v="0.85">Lenta</button><button data-v="1">Normal</button><button data-v="1.2">Rápida</button></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Probar</b><small>Escucha cómo suena la voz elegida.</small></div><button class="btn" id="probarVoz"><span data-i="volumen"></span>Probar voz</button></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-cab"><h3><span data-i="descargar"></span>Aplicación</h3></div>
+                <div class="panel-cuerpo">
+                  <div class="fila-ajuste"><div class="t"><b>Instalar en este dispositivo</b><small id="txtInstalar">Ábrela como una app, con su propio ícono.</small></div><button class="btn" id="btnInstalar"><span data-i="descargar"></span>Instalar</button></div>
+                  <div class="fila-ajuste"><div class="t"><b>Servidor</b><small id="infoServidor">—</small></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <nav id="tabbar" aria-label="Accesos rápidos">
+    <button data-v="inicio"><span data-i="inicio"></span>Inicio</button>
+    <button data-v="diagnostico"><span data-i="chat"></span>Diagnóstico</button>
+    <button data-v="casos"><span data-i="casos"></span>Casos</button>
+    <button data-v="hojas"><span data-i="hoja"></span>Hojas</button>
+    <button data-v="mas"><span data-i="menu"></span>Más</button>
+  </nav>
+</div>
+
+<!-- ============ Ventanas ============ -->
+<div class="modal" id="modal"><div class="ventana" role="dialog" aria-modal="true"><div class="v-cab"><div class="ic-v" data-ic></div><h3 data-titulo></h3></div><div class="v-cuerpo" data-cuerpo></div><div class="v-pie" data-pie></div></div></div>
+<div class="modal" id="visor"><div class="ventana"><img alt="Imagen"><div class="visor-pie"></div></div></div>
+<div id="avisos" aria-live="polite"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
