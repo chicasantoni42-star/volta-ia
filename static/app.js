@@ -128,8 +128,15 @@ const confirmar = (titulo, texto, txtSi = "Sí, continuar", peligro = false) => 
 });
 
 /* ---------- Red ---------- */
+let cargas = 0;
+function corriente(delta) {
+  cargas = Math.max(0, cargas + delta);
+  document.body.classList.toggle("cargando-datos", cargas > 0);
+}
 async function api(ruta, op = {}) {
-  const r = await fetch(ruta, { credentials: "same-origin", ...op });
+  corriente(1);
+  let r;
+  try { r = await fetch(ruta, { credentials: "same-origin", ...op }); } finally { corriente(-1); }
   if (r.status === 401) {
     let d = ""; try { d = (await r.clone().json()).detail; } catch (e) {}
     if (d === "sesion") { sesionTerminada(); throw new Error("sesion"); }
@@ -170,9 +177,19 @@ function aplicarLetra() { const l = leer("letra", "15"); document.documentElemen
 function aplicarIdioma() { marcar("#idiomas", idioma()); llenarVoces(); }
 $$("#temas button").forEach(b => b.onclick = () => { guardar("tema", b.dataset.v); aplicarTema(); });
 $$("#letras button").forEach(b => b.onclick = () => { guardar("letra", b.dataset.v); aplicarLetra(); });
+marcar("#movimientos", leer("movimiento", "completo"));
+$$("#movimientos button").forEach(b => b.onclick = () => { guardar("movimiento", b.dataset.v); marcar("#movimientos", b.dataset.v); avisar("Listo. Se aplica al recargar la app.", "ok"); setTimeout(() => location.reload(), 900); });
 $$("#idiomas button").forEach(b => b.onclick = () => { guardar("idioma", b.dataset.v); detenerVoz(); aplicarIdioma(); });
 $$("#velocidades button").forEach(b => b.onclick = () => { guardar("velocidad", b.dataset.v); marcar("#velocidades", b.dataset.v); });
-$("#btnTema").onclick = () => { guardar("tema", document.documentElement.dataset.tema === "oscuro" ? "claro" : "oscuro"); aplicarTema(); };
+$("#btnTema").onclick = e => {
+  const cambiar = () => { guardar("tema", document.documentElement.dataset.tema === "oscuro" ? "claro" : "oscuro"); aplicarTema(); };
+  if (!document.startViewTransition || document.documentElement.classList.contains("menos-mov")) return cambiar();
+  const r = e.currentTarget.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const radio = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(cambiar).ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radio}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", pseudoElement: "::view-transition-new(root)" }));
+};
 mq.addEventListener?.("change", aplicarTema);
 
 /* ---------- Leer respuestas en voz alta ---------- */
@@ -368,7 +385,9 @@ $("#fConfigurar").onsubmit = async e => {
    Osciloscopio: lo que hace un variador, dibujado en vivo.
    Pulsos PWM (comparación seno-triángulo) y la corriente senoidal que resulta en el motor.
    ============================================================ */
-const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Animaciones: se controlan desde Ajustes (por defecto completas). El ajuste del sistema no las apaga solo.
+const sinMovimiento = leer("movimiento", "completo") === "reducido";
+document.documentElement.classList.toggle("menos-mov", sinMovimiento);
 const TRAZO = '<svg class="trazo" viewBox="0 0 48 16" aria-hidden="true"><path d="M0 8 C4 0 8 0 12 8 S20 16 24 8 S32 0 36 8 S44 16 48 8"/></svg>';
 function osciloscopio(cv, o = {}) {
   if (!cv) return null;
@@ -478,7 +497,15 @@ function pintarYo() {
   document.body.classList.toggle("es-admin", yo.rol === "admin");
   const f = $("#fPerfil"); f.nombre.value = yo.nombre; f.cargo.value = yo.cargo || "";
 }
+function arranqueVisual() {
+  if (sinMovimiento) return;
+  const d = document.createElement("div"); d.className = "arranque";
+  d.innerHTML = `<div class="arr-centro"><img src="/static/icono-192.png" alt=""><div class="arr-barra"><i></i></div><small>Arrancando el sistema…</small></div>`;
+  document.body.appendChild(d);
+  setTimeout(() => d.classList.add("fuera"), 900); setTimeout(() => d.remove(), 1400);
+}
 function entrarApp(usuario, recienEntrado = false) {
+  if (recienEntrado) arranqueVisual();
   yo = usuario; pintarYo(); cargarVoces();
   $("#acceso").hidden = true; $("#app").hidden = false;
   if (!location.hash || location.hash === "#") location.hash = "#/inicio"; else enrutar();
@@ -548,8 +575,10 @@ function enrutar() {
   if (VISTAS[v].admin && yo.rol !== "admin") v = "inicio";
   const cfg = VISTAS[v];
   if (vistaActual !== v) {
+    const orden = Object.keys(VISTAS), dir = orden.indexOf(v) >= orden.indexOf(vistaActual) ? "abajo" : "arriba";
     $$(".vista").forEach(s => s.hidden = true);
-    $(cfg.sec).hidden = false;
+    const sec = $(cfg.sec); sec.hidden = false;
+    sec.dataset.desde = dir; sec.classList.remove("entra"); void sec.offsetWidth; sec.classList.add("entra");
     vistaActual = v;
   }
   $("#tituloVista").textContent = cfg.titulo; $("#subVista").textContent = cfg.sub();
@@ -562,6 +591,20 @@ function enrutar() {
   cfg.cargar(param);
 }
 addEventListener("hashchange", enrutar);
+/* Luz que sigue al cursor sobre paneles y tarjetas */
+if (matchMedia("(pointer: fine)").matches) document.addEventListener("pointermove", e => {
+  const el = e.target.closest(".panel, .ejemplo, .fila-caso, .kpi, .tarjeta-acceso");
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  el.style.setProperty("--mx", (e.clientX - r.left) + "px"); el.style.setProperty("--my", (e.clientY - r.top) + "px");
+}, { passive: true });
+/* Aparecer al hacer scroll: los paneles de cada sección entran cuando se ven */
+const alVer = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add("visto"); alVer.unobserve(x.target); } }), { threshold: .08 }) : null;
+function observarPaneles(raiz = document) { if (!alVer || sinMovimiento) return; $$(".vista .panel:not(.visto), .vista .kpi:not(.visto)", raiz).forEach(p => { p.classList.add("por-ver"); alVer.observe(p); }); }
+let pendientePaneles = false;
+new MutationObserver(() => { if (pendientePaneles) return; pendientePaneles = true; requestAnimationFrame(() => { pendientePaneles = false; observarPaneles(); }); })
+  .observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
+
 /* Onda al tocar: responde al toque en botones, menú y tarjetas */
 document.addEventListener("pointerdown", e => {
   if (sinMovimiento) return;
@@ -973,7 +1016,7 @@ function plantillaBienvenida() {
     ["rayo", "Disparo al arrancar", "El variador dispara OCF al arrancar la banda transportadora"],
     ["ondas", "Ruido o vibración", "El motor zumba pero no arranca"],
   ];
-  return `<div class="bienvenida"><img class="logo-g" src="/static/icono-192.png" alt="">
+  return `<div class="bienvenida"><div class="logo-vivo" aria-hidden="true"><svg viewBox="0 0 100 100"><g class="engrane-g">${Array.from({ length: 10 }, (_, i) => `<rect x="44" y="6" width="12" height="16" rx="3" transform="rotate(${i * 36} 50 50)"/>`).join("")}<circle cx="50" cy="50" r="30"/></g><circle cx="50" cy="50" r="22" class="hueco"/><path class="rayo-g" d="M54 30 40 54h10l-4 16 15-25H51z"/></svg></div>
     <h2>¿Qué falla tiene el equipo?</h2>
     <p>Describe el problema del variador o del motor, adjunta una foto de la pantalla, del daño o de la placa de datos, o háblame con el micrófono. Te doy la causa probable y los pasos, y te sigo hasta que quede resuelto.</p>
     <div class="ejemplos">${ej.map(([i, t, q]) => `<button class="ejemplo" data-q="${esc(q)}"><div class="ic">${ico(i)}</div><div><b>${t}</b><small>${esc(q)}</small></div></button>`).join("")}</div>
@@ -1231,7 +1274,7 @@ async function enviar(texto) {
   if ((!texto && !img) || ocupado) return;
   if (texto && !img && actual && PIDE_HOJA.test(texto)) { entrada.value = ""; ajustar(); actualizarEnviar(); agregar("user", texto); tarjetaHoja({ cerrar: false, mencion: texto }); return; }
   if (grabando || reconoc) pararMic(true);
-  ocupado = true; entrada.value = ""; ajustar(); quitarImagen(); $("#enviar").disabled = true;
+  ocupado = true; document.body.classList.add("ia-trabajando"); entrada.value = ""; ajustar(); quitarImagen(); $("#enviar").disabled = true;
   $(".aviso-caso", col)?.remove();
   const yoMsg = agregar("user", texto, { imagen: img });
   const r = agregar("assistant", "");
@@ -1265,7 +1308,7 @@ async function enviar(texto) {
   }
   r.burbuja.classList.remove("cursor"); if (!respuesta) pasos.remove();
   if (respuesta) { const final = respuesta; accionesRespuesta(r.cuerpo, () => final); }
-  ocupado = false; actualizarEnviar(); cargarCasosLat();
+  ocupado = false; document.body.classList.remove("ia-trabajando"); actualizarEnviar(); cargarCasosLat();
   if (preguntarHoja) tarjetaHoja({ cerrar: true });
 }
 
