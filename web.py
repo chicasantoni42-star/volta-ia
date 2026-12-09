@@ -29,7 +29,8 @@ ERRATAS = [
     (r"\babbs\b", "ABB"), (r"\ba\.?b\.?b\.?\b", "ABB"),
     (r"\b(yas+ha+wa|yaskaua|yazkawa|yaskwa|yascawa)\b", "Yaskawa"), (r"\bsn[ae]i?der\b|\bschnaider\b|\bschneyder\b", "Schneider"),
     (r"\bsimens\b|\bsiemes\b", "Siemens"), (r"\bdanfos\b", "Danfoss"), (r"\bguek?\b|\bweng\b", "WEG"),
-    (r"\balivar\b|\baltivard?\b", "Altivar"),
+    (r"\balivar\b|\baltivard?\b", "Altivar"), (r"\bmoto(r?es)?\b(?!\s*(rola|cicleta))", "motor"), (r"\bmaraton\b", "Marathon"),
+    (r"\bbaldoor\b|\bvaldor\b", "Baldor"),
 ]
 
 
@@ -248,11 +249,11 @@ def equipo_para_imagenes(*textos):
     """Arma la búsqueda de fotos del equipo: marca/modelo + tipo de equipo. Devuelve '' si no hay de qué buscar."""
     texto = normalizar(" ".join(t for t in textos if t))
     marcas = [m.group(0).strip() for m in re.finditer(rf"\b{MARCAS}\b", texto, re.I)
-              if m.group(0).strip().lower() not in ("nema", "iec", "regal", "reliance", "marathon", "delta")]
+              if m.group(0).strip().lower() not in ("nema", "iec", "delta")]
     mm = marca_modelo(texto)   # deduce la marca por el modelo (ACS800 → ABB, ATV320 → Schneider…)
     if mm and len(mm.split()) > 1:
         tipo = re.search(PALABRAS_EQUIPO, texto, re.I)
-        es_motor = bool(tipo) and tipo.group(0).lower() in ("motor", "servomotor")
+        es_motor = (bool(tipo) and tipo.group(0).lower() in ("motor", "servomotor")) or es_serie_motor(mm)
         return f"{mm} {'motor eléctrico' if es_motor else 'variador de frecuencia'}"[:80]
     # Modelos: letras+números como ATV320, GA500, FC302, ACS580 (no códigos de falla cortos como OC o OCF)
     modelos = [m for m in re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto)
@@ -261,7 +262,7 @@ def equipo_para_imagenes(*textos):
     es_motor = bool(tipo) and tipo.group(0).lower() in ("motor", "servomotor")
     nombre_tipo = {"motor": "motor eléctrico", "servomotor": "servomotor", "arrancador": "arrancador suave"}.get(
         tipo.group(0).lower() if tipo else "", "variador de frecuencia")
-    partes = list(dict.fromkeys(marcas[:1] + modelos[:1]))
+    partes = [mm] if mm else list(dict.fromkeys(marcas[:1] + modelos[:1]))
     if not partes:
         if not tipo:
             return ""
@@ -269,17 +270,29 @@ def equipo_para_imagenes(*textos):
     return " ".join(partes + [nombre_tipo])[:80]
 
 
+def es_serie_motor(texto):
+    """W22, 1LE1, M3BP, EM3615T, SIMOTICS… son motores, no variadores."""
+    return bool(re.search(r"\b(W2[12]|W50|W40|1L[AEG]\d|SIMOTICS|M[23]B[AP]X?|M3AA|EM\d{3,4}T?|CEM\d{3,4}T?|VEM\d{3,4}T?)", (texto or "").upper())) \
+        or bool(re.search(r"\b(baldor|marathon|leeson|nidec|us motors|toshiba motor|regal|reliance)\b", texto or "", re.I))
+
+
 def marca_modelo(texto):
     """'Yaskawa GA500', 'Schneider ATV320', 'WEG' o '' (para estadísticas)."""
     texto = normalizar(texto)
     marcas = [m.group(0).strip() for m in re.finditer(rf"\b{MARCAS}\b", texto, re.I)
-              if m.group(0).strip().lower() not in ("nema", "iec", "regal", "reliance", "marathon", "delta", "vfd", "vlt")]
+              if m.group(0).strip().lower() not in ("nema", "iec", "delta", "vfd", "vlt")]
     modelos = [m for m in re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto.upper())
                if not re.fullmatch(r"\d+(V|HP|KW|A|HZ|RPM|VAC|VDC)?", m, re.I)]
     marca = marcas[0] if marcas else ""
     modelo = modelos[0] if modelos else ""
     if marca and modelo and modelo.lower() in marca.lower():
         modelo = ""
+    serie_motor = re.search(r"\b(W2[12]|W50|W40|1L[AEG]\d|SIMOTICS|M[23]B[AP]X?|M3AA|EM\d{3,4}T?|CEM\d{3,4}T?|VEM\d{3,4}T?)", texto.upper())
+    if serie_motor and not modelo:
+        modelo = serie_motor.group(0)
+    if serie_motor and (not marca or marca.lower() == serie_motor.group(0).lower()):
+        s = serie_motor.group(0)
+        marca = "WEG" if s.startswith("W") else "Siemens" if s.startswith(("1L", "SIMOTICS")) else "ABB" if s.startswith("M") else "Baldor"
     sueltos = {"atv": "Schneider", "altivar": "Schneider", "acs": "ABB", "powerflex": "Allen-Bradley", "fc": "Danfoss",
                "sinamics": "Siemens", "g120": "Siemens", "v20": "Siemens", "micromaster": "Siemens", "cfw": "WEG",
                "ga500": "Yaskawa", "ga700": "Yaskawa", "a1000": "Yaskawa", "v1000": "Yaskawa", "fr-": "Mitsubishi"}

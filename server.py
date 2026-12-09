@@ -814,7 +814,7 @@ def chat(p: Pregunta, request: Request):
                 nota_fotos = (f"\n\n[NOTA DE LA APP: debajo de tu respuesta la app ya muestra {len(fotos)} fotos de referencia de "
                               f"«{equipo_fotos}» sacadas de internet. No digas que no tienes imágenes; si el usuario pidió fotos, dile en una "
                               "frase que ahí están." + (" Como no se sabe el modelo exacto, son fotos de referencia: pídele la marca y el "
-                              "modelo exactos (están en la etiqueta del costado del equipo) para mostrar las de su equipo." if generica else "") + "]")
+                              "modelo exactos (en la etiqueta del variador o en la placa de datos del motor) para mostrar las de su equipo." if generica else "") + "]")
             else:
                 nota_fotos = ("\n\n[NOTA DE LA APP: se buscaron fotos del equipo en internet y no se encontraron fotos confiables. "
                               "Si el usuario las pidió, dilo en una frase y pídele la marca y el modelo exactos para buscar de nuevo.]")
@@ -823,7 +823,7 @@ def chat(p: Pregunta, request: Request):
         if historial and PIDE_FOTOS.search(texto or "") and not equipo_fotos and not imagen:
             nota_fotos += ("\n\n[NOTA DE LA APP: el usuario pidió fotos pero todavía no se sabe qué equipo es. Nunca digas que no puedes "
                            "mostrar fotos: la app sí las muestra. Pídele en una frase la marca y el modelo exactos (ej. «ABB ACS580», "
-                           "«Schneider ATV320»; están en la etiqueta del costado) y dile que con eso le muestras las fotos.]")
+                           "«WEG W22»; están en la etiqueta del variador o en la placa del motor) y dile que con eso le muestras las fotos.]")
         extra_calc = calculos.desde_texto(texto) if not especs and not display and not cierre else ""
         if extra_calc:
             nota_fotos += ("\n\n[NOTA DE LA APP: después de tu respuesta la app agrega una tabla con la corriente, calibre de cable, "
