@@ -63,7 +63,10 @@ const ICONOS = {
   lapiz: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
   bloquear: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   base: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
-  ondas: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
+  calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+  motor: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10h3v4h-3M19 12h2M6 7V5h7v2M6 10v4M9 10v4M12 10v4"/>',
+    ondas: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
 };
 function ico(n, extra = "") { return `<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ""}</svg>`; }
 function pintarIconos(raiz = document) {
@@ -455,6 +458,8 @@ const VISTAS = {
   casos: { sec: "#vCasos", titulo: "Casos", sub: () => "Historial de diagnósticos", cargar: cargarCasos },
   hojas: { sec: "#vHojas", titulo: "Hojas de mantenimiento", sub: () => "Órdenes de trabajo generadas", cargar: cargarHojas },
   estadisticas: { sec: "#vEstadisticas", titulo: "Estadísticas", sub: () => "Análisis de fallas y equipos", cargar: cargarEstadisticas },
+  equipos: { sec: "#vEquipos", titulo: "Equipos", sub: () => "Inventario con código QR", cargar: cargarEquipos },
+  calculadoras: { sec: "#vCalculadoras", titulo: "Calculadoras", sub: () => "Circuito del motor con tablas NEC", cargar: cargarCalculadoras },
   manuales: { sec: "#vManuales", titulo: "Manuales", sub: () => "Base de conocimiento", cargar: cargarManuales },
   usuarios: { sec: "#vUsuarios", titulo: "Usuarios", sub: () => "Administración de cuentas", cargar: cargarUsuarios, admin: true },
   ajustes: { sec: "#vAjustes", titulo: "Ajustes", sub: () => "Cuenta, apariencia y voz", cargar: cargarAjustes },
@@ -574,6 +579,7 @@ async function cargarEstadisticas() {
       $("#estVacio").innerHTML = `<div class="panel"><div class="vacio"><div class="ic">${ico("actividad")}</div><b>Todavía no hay datos</b>Cuando hagas diagnósticos, aquí vas a ver qué fallas se repiten y qué equipos fallan más.</div></div>`;
       return;
     }
+    pintarPrediccion(alcanceEst === "todos");
     $("#estHallazgos").innerHTML = `<div class="panel-cab"><h3><span>${ico("cpu")}</span>Hallazgos</h3></div><div class="panel-cuerpo">` +
       (d.hallazgos.length ? `<ul>${d.hallazgos.map(h => `<li>${md(h)}</li>`).join("")}</ul>` : `<p class="tenue-p">Aún hay pocos casos para sacar conclusiones.</p>`) + `</div>`;
     $("#estTipos").innerHTML = barrasH(d.tipos, d.total, "Sin datos.");
@@ -588,6 +594,150 @@ async function cargarEstadisticas() {
       <small>${a.casos} casos · ${a.veces} de ${esc(a.tipo.toLowerCase())}. Revisa la causa raíz y programa una revisión preventiva.</small></div></div>`).join("")
       : `<p class="tenue-p">${ico("check")} Ningún equipo tiene fallas repetidas.</p>`;
   } catch (e) { if (e.message !== "sesion") avisar("No se pudieron cargar las estadísticas: " + e.message, "error"); }
+}
+
+/* ============================================================
+   Equipos (inventario con QR) y predicción de fallas
+   ============================================================ */
+let listaEquipos = [];
+const NIVEL = { alto: "Alto", medio: "Medio", bajo: "Bajo" };
+const pastillaRiesgo = (nivel, pct) => `<span class="riesgo ${nivel}"><i></i>${NIVEL[nivel] || "Bajo"}${pct != null ? ` · ${pct} %` : ""}</span>`;
+async function cargarEquipos(id) {
+  const ficha = id && /^\d+$/.test(id);
+  $("#equiposLista").hidden = !!ficha; $("#equipoFicha").hidden = !ficha;
+  if (ficha) return verEquipo(+id);
+  try { listaEquipos = await (await api("/api/equipos")).json(); pintarEquipos(); }
+  catch (e) { if (e.message !== "sesion") avisar("No se pudo cargar el inventario: " + e.message, "error"); }
+}
+function pintarEquipos() {
+  const q = ($("#buscarEquipos").value || "").toLowerCase();
+  const filas = listaEquipos.filter(e => !q || [e.codigo, e.nombre, e.marca, e.modelo, e.ubicacion].join(" ").toLowerCase().includes(q));
+  $("#tablaEquipos").innerHTML = filas.map(e => `<tr data-id="${e.id}" class="clic">
+    <td><div class="persona"><div class="avatar cuadro">${ico(e.tipo === "Motor eléctrico" ? "motor" : "cpu")}</div><div><b>${esc(e.nombre)}</b><small><span class="mono">${esc(e.codigo)}</span> · ${esc(e.tipo)}</small></div></div></td>
+    <td class="ocultar-m">${esc([e.marca, e.modelo].filter(Boolean).join(" ") || "—")}</td>
+    <td class="ocultar-m tenue">${esc(e.ubicacion || "—")}</td>
+    <td>${pastillaRiesgo(e.nivel, e.riesgo)}</td>
+    <td class="ocultar-m tenue">${e.casos}</td></tr>`).join("");
+  $$("#tablaEquipos tr").forEach(tr => tr.onclick = () => location.hash = "#/equipos/" + tr.dataset.id);
+  const vacio = !filas.length;
+  $("#vacioEquipos").hidden = !vacio;
+  $("#vacioEquipos").innerHTML = vacio ? `<div class="vacio"><div class="ic">${ico("motor")}</div><b>${listaEquipos.length ? "Nada coincide con la búsqueda" : "Todavía no hay equipos"}</b>${listaEquipos.length ? "" : "Registra tus variadores y motores para imprimir su QR y ver su historial y su riesgo de falla."}</div>` : "";
+}
+$("#buscarEquipos").oninput = pintarEquipos;
+function formEquipo(e = {}) {
+  const op = ["Variador de frecuencia", "Motor eléctrico", "Arrancador suave", "Servomotor", "Otro"].map(x => `<option${x === (e.tipo || "Variador de frecuencia") ? " selected" : ""}>${x}</option>`).join("");
+  const v = k => esc(e[k] || "");
+  return `<form class="form-ajustes">
+    <div class="fila-2"><label class="campo">Código<input class="entrada mono" name="codigo" required value="${v("codigo")}" placeholder="ej. VFD-01" autocapitalize="characters"></label>
+      <label class="campo">Tipo<select class="entrada" name="tipo">${op}</select></label></div>
+    <label class="campo">Nombre<input class="entrada" name="nombre" required value="${v("nombre")}" placeholder="ej. Variador de la banda transportadora 2"></label>
+    <div class="fila-2"><label class="campo">Marca<input class="entrada" name="marca" value="${v("marca")}" placeholder="Yaskawa"></label><label class="campo">Modelo<input class="entrada" name="modelo" value="${v("modelo")}" placeholder="GA500"></label></div>
+    <div class="fila-2"><label class="campo">Ubicación<input class="entrada" name="ubicacion" value="${v("ubicacion")}" placeholder="Línea 2, tablero T-3"></label><label class="campo">Potencia<input class="entrada" name="potencia" value="${v("potencia")}" placeholder="15 HP / 11 kW"></label></div>
+    <label class="campo">N.º de serie<input class="entrada" name="serie" value="${v("serie")}"></label>
+    <label class="campo">Notas<input class="entrada" name="notas" value="${v("notas")}" placeholder="Carga, horario, observaciones…"></label>
+    <div class="error-txt"></div></form>`;
+}
+$("#nuevoEquipo").onclick = async () => {
+  const r = await dialogo({ icono: "motor", titulo: "Nuevo equipo", ancho: "600px", html: formEquipo(),
+    botones: [{ txt: "Cancelar", valor: false }, { txt: "Guardar", clase: "primario", valor: true }],
+    alEnviar: async d => (await json("/api/equipos", "POST", d)).id });
+  if (r) { avisar("Equipo registrado.", "ok"); location.hash = "#/equipos/" + r; }
+};
+async function verEquipo(id) {
+  const f = $("#equipoFicha");
+  f.innerHTML = `<div class="vacio"><span class="girar"></span></div>`;
+  try {
+    const d = await (await api("/api/equipos/" + id)).json(), e = d.equipo, r = d.riesgo;
+    const dato = (k, v) => v ? `<div><small>${k}</small><b>${esc(v)}</b></div>` : "";
+    f.innerHTML = `<div class="cab-vista"><div><a class="volver" href="#/equipos">${ico("derecha")}Equipos</a><h1>${esc(e.nombre)}</h1><p><span class="mono">${esc(e.codigo)}</span> · ${esc(e.tipo)}</p></div>
+      <div class="acc-ficha"><button class="btn primario" id="eqDiag">${ico("chat")}Nuevo diagnóstico</button><button class="btn" id="eqEditar">${ico("lapiz")}Editar</button>${yo.rol === "admin" ? `<button class="btn fantasma peligro" id="eqBorrar" title="Borrar">${ico("basura")}</button>` : ""}</div></div>
+      <div class="rejilla-ficha">
+        <div style="display:grid;gap:1.2rem;align-content:start">
+          <div class="panel"><div class="panel-cab"><h3>${ico("info")}Datos del equipo</h3></div><div class="panel-cuerpo datos-eq">
+            ${dato("Marca", e.marca)}${dato("Modelo", e.modelo)}${dato("Ubicación", e.ubicacion)}${dato("Potencia", e.potencia)}${dato("N.º de serie", e.serie)}${dato("Notas", e.notas)}
+            ${!e.marca && !e.modelo && !e.ubicacion ? `<p class="tenue-p">Agrega marca, modelo y ubicación con «Editar».</p>` : ""}</div></div>
+          <div class="panel"><div class="panel-cab"><h3>${ico("actividad")}Riesgo de falla · próximos 30 días</h3></div><div class="panel-cuerpo">
+            ${r ? `<div class="medidor ${r.nivel}"><b>${r.riesgo} %</b>${pastillaRiesgo(r.nivel)}</div>
+            <div class="barra-riesgo"><i class="${r.nivel}" style="width:${Math.max(3, r.riesgo)}%"></i></div>
+            <ul class="factores">${r.factores.map(x => `<li>${esc(x)}</li>`).join("")}</ul><p class="rec">${ico("info")}${esc(r.recomendacion)}</p>` : `<p class="tenue-p">Sin datos todavía.</p>`}
+          </div></div>
+          <div class="panel"><div class="panel-cab"><h3>${ico("casos")}Historial de casos</h3><small class="tenue">${d.casos.length}</small></div>
+            <div class="lista-casos">${d.casos.length ? d.casos.map(filaCaso).join("") : `<div class="vacio"><div class="ic">${ico("chat")}</div><b>Sin casos todavía</b>Los diagnósticos que mencionen ${esc(e.codigo)}${e.marca && e.modelo ? ` o ${esc(e.marca + " " + e.modelo)}` : ""} aparecen aquí.</div>`}</div></div>
+        </div>
+        <div class="panel etiqueta-qr"><div class="panel-cab"><h3>${ico("qr")}Código QR</h3></div><div class="panel-cuerpo">
+          <img src="/api/equipos/${e.id}/qr.svg" alt="Código QR del equipo ${esc(e.codigo)}" width="220" height="220">
+          <b class="mono">${esc(e.codigo)}</b><small>${esc(e.nombre)}</small>
+          <p class="tenue-p" style="justify-content:center">Escanéalo con el celular para abrir esta ficha.</p>
+          <button class="btn" id="eqImprimir">${ico("imprimir")}Imprimir etiqueta</button></div></div>
+      </div>`;
+    pintarIconos(f);
+    $$(".fila-caso", f).forEach(b => b.onclick = () => location.hash = "#/diagnostico/" + b.dataset.id);
+    $("#eqDiag").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { entrada.value = `Equipo ${e.codigo}${e.marca || e.modelo ? ` (${[e.marca, e.modelo].filter(Boolean).join(" ")})` : ""}${e.ubicacion ? `, ${e.ubicacion}` : ""}: `; entrada.focus(); entrada.dispatchEvent(new Event("input")); }, 250); };
+    $("#eqEditar").onclick = async () => {
+      const ok = await dialogo({ icono: "lapiz", titulo: "Editar equipo", ancho: "600px", html: formEquipo(e),
+        botones: [{ txt: "Cancelar", valor: false }, { txt: "Guardar", clase: "primario", valor: true }],
+        alEnviar: async x => { await json("/api/equipos/" + e.id, "PATCH", x); return true; } });
+      if (ok) { avisar("Equipo actualizado.", "ok"); verEquipo(id); }
+    };
+    $("#eqBorrar")?.addEventListener("click", async () => {
+      if (!await confirmar("Borrar equipo", `Se borra <b>${esc(e.nombre)}</b> del inventario. Sus casos no se borran.`, "Borrar", true)) return;
+      await json("/api/equipos/" + e.id, "DELETE"); avisar("Equipo borrado.", "ok"); location.hash = "#/equipos";
+    });
+    $("#eqImprimir").onclick = () => {
+      const w = open("", "_blank");
+      if (!w) { avisar("Permite las ventanas emergentes para imprimir.", "aviso-a"); return; }
+      w.document.write(`<!doctype html><title>Etiqueta ${esc(e.codigo)}</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;margin:0;min-height:100vh}
+        .et{border:2px solid #000;border-radius:12px;padding:16px 20px;text-align:center;width:260px}.et img{width:220px;height:220px}.c{font:700 26px ui-monospace,monospace;margin-top:4px}
+        .n{font-size:14px;margin-top:2px}.a{font-size:11px;color:#444;margin-top:8px}</style>
+        <div class="et"><img src="${location.origin}/api/equipos/${e.id}/qr.svg"><div class="c">${esc(e.codigo)}</div><div class="n">${esc(e.nombre)}</div>
+        <div class="a">${esc(nombreApp)} · Escanea para ver el historial</div></div><script>document.querySelector("img").onload=()=>setTimeout(()=>print(),150)<\/script>`);
+      w.document.close();
+    };
+  } catch (err) {
+    if (err.message === "sesion") return;
+    f.innerHTML = `<div class="panel"><div class="vacio"><div class="ic">${ico("alerta")}</div><b>No se encontró el equipo</b>${esc(err.message)}<br><br><a class="btn" href="#/equipos">Ver inventario</a></div></div>`;
+  }
+}
+async function pintarPrediccion(todas) {
+  try {
+    const d = await (await api("/api/prediccion" + (todas ? "?todas=true" : ""))).json();
+    const lista = d.equipos.slice(0, 8);
+    $("#estPrediccion").innerHTML = `<p class="modelo-ml">${ico(d.modelo.tipo === "entrenado" ? "cpu" : "info")}${esc(d.modelo.descripcion)}</p>` +
+      (lista.length ? `<div class="tabla-env"><table class="tabla pred"><thead><tr><th>Equipo</th><th>Riesgo</th><th class="ocultar-m">Por qué</th></tr></thead><tbody>` +
+        lista.map(e => `<tr${e.equipo_id ? ` class="clic" data-id="${e.equipo_id}"` : ""}><td><b>${esc(e.nombre)}</b>${e.codigo ? `<small class="mono"> ${esc(e.codigo)}</small>` : ""}</td>
+          <td>${pastillaRiesgo(e.nivel, e.riesgo)}</td><td class="ocultar-m tenue">${esc(e.factores.join(" · "))}</td></tr>`).join("") + `</tbody></table></div>`
+        : `<p class="tenue-p">Registra equipos o escribe marca y modelo en tus casos para ver su riesgo.</p>`) +
+      `<details class="pesos"><summary>Qué pesa en el modelo</summary>${d.modelo.pesos.map(p => `<div><span>${esc(p.nombre)}</span><b>${p.peso > 0 ? "+" : ""}${p.peso}</b></div>`).join("")}</details>`;
+    $$("#estPrediccion tr.clic").forEach(tr => tr.onclick = () => location.hash = "#/equipos/" + tr.dataset.id);
+  } catch (e) { if (e.message !== "sesion") $("#estPrediccion").innerHTML = `<p class="tenue-p">No se pudo calcular la predicción.</p>`; }
+}
+
+/* ============================================================
+   Calculadoras
+   ============================================================ */
+function cargarCalculadoras() { if (!$("#resCalc").innerHTML) calcularMotor(); }
+$("#calcTexto").oninput = e => {
+  const t = e.target.value.replace(",", "."), f = $("#formCalc");
+  const hp = t.match(/(\d+(?:\.\d+)?)\s*(hp|cv)\b/i), kw = t.match(/(\d+(?:\.\d+)?)\s*kw\b/i), v = t.match(/(\d{3})\s*v/i), m = t.match(/(\d+(?:\.\d+)?)\s*(m|metros|mts)\b/i);
+  if (hp || kw) { f.potencia.value = (hp || kw)[1]; f.unidad.value = hp ? "hp" : "kw"; }
+  if (v && [...f.voltaje.options].some(o => o.value === v[1])) f.voltaje.value = v[1];
+  if (m) f.longitud.value = m[1];
+  f.fases.value = /monof/i.test(t) ? "1" : "3";
+};
+$("#calcTexto").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); calcularMotor(); } };
+$("#formCalc").onsubmit = e => { e.preventDefault(); calcularMotor(); };
+async function calcularMotor() {
+  const d = Object.fromEntries(new FormData($("#formCalc")));
+  try {
+    const r = await json("/api/calcular", "POST", { ...d, potencia: +d.potencia, voltaje: +d.voltaje, fases: +d.fases, longitud: +d.longitud, caida_max: +d.caida_max, fs: +d.fs });
+    const destacados = [["Corriente", r.corriente + " A"], ["Cable", r.conductor], ["Interruptor", r.interruptor], ["Variador", r.variador_kw + " kW"]];
+    $("#resCalc").innerHTML = `<div class="panel-cab"><h3>${ico("calculadora")}Resultado · ${r.hp} HP (${r.kw} kW) · ${r.voltaje} V · ${r.fases === 3 ? "trifásico" : "monofásico"}</h3></div>
+      <div class="panel-cuerpo"><div class="destacados">${destacados.map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join("")}</div>
+      <div class="tabla-env"><table class="tabla calc"><thead><tr><th>Dato</th><th>Resultado</th><th class="ocultar-m">Cómo se obtiene</th></tr></thead><tbody>
+      ${r.pasos.map(p => `<tr><td>${esc(p.dato)}</td><td><b>${esc(p.resultado)}</b><small class="solo-m">${esc(p.como)}</small></td><td class="ocultar-m tenue">${esc(p.como)}</td></tr>`).join("")}</tbody></table></div>
+      ${r.caida_pct != null && r.caida_pct > 3 ? `<p class="rec">${ico("alerta")}La caída de tensión pasa del 3 % aun con el calibre más grande de la tabla: revisa la distancia o usa conductores en paralelo.</p>` : ""}
+      <p class="tenue-p" style="margin-top:.8rem">${ico("info")}Verifica con la placa del motor, el manual del variador y la NOM-001-SEDE / NEC. También puedes preguntarlo en el chat: «calibre y breaker para motor de 10 HP a 230 V».</p></div>`;
+  } catch (e) { if (e.message !== "sesion") avisar(e.message, "error"); }
 }
 
 function actualizarCuenta(n) { const c = $("#cuentaAbiertos"); c.hidden = !n; c.textContent = n; }

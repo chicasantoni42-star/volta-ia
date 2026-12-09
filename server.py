@@ -23,9 +23,12 @@ from pydantic import BaseModel
 
 import auth
 import hoja as hojas
+import calculos
+import equipos
 import estadisticas
 import ia
 import placa
+import prediccion
 import kb
 import web
 
@@ -50,6 +53,7 @@ MANUALES = RAIZ / "manuales"
 
 kb.iniciar()
 auth.iniciar()
+equipos.iniciar()
 app = FastAPI(title="Asistente de Fallas", docs_url=None, redoc_url=None)
 
 SISTEMA = """Eres un asistente técnico de diagnóstico de fallas en variadores de frecuencia y motores eléctricos industriales. Respondes a técnicos y operadores de planta.
@@ -407,6 +411,100 @@ def panel(request: Request):
     return datos
 
 
+# ---------- Calculadoras ----------
+class PedidoCalculo(BaseModel):
+    potencia: float
+    unidad: str = "hp"
+    voltaje: float = 460
+    fases: int = 3
+    longitud: float = 30
+    caida_max: float = 3
+    fs: float = 1.15
+
+
+@app.post("/api/calcular")
+def calcular(p: PedidoCalculo):
+    try:
+        return calculos.calcular(p.potencia, "kw" if p.unidad == "kw" else "hp", p.voltaje, 1 if p.fases == 1 else 3,
+                                 max(0.0, min(p.longitud, 5000)), max(0.5, min(p.caida_max, 10)), p.fs)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ---------- Inventario de equipos (con QR) ----------
+class DatosEquipo(BaseModel):
+    codigo: str
+    nombre: str
+    tipo: str = "Variador de frecuencia"
+    marca: str = ""
+    modelo: str = ""
+    ubicacion: str = ""
+    potencia: str = ""
+    serie: str = ""
+    notas: str = ""
+
+
+def _alcance(request):
+    """Los técnicos ven sus casos; el administrador ve los de toda la planta."""
+    return None if es_admin(request) else cliente_de(request)
+
+
+@app.get("/api/equipos")
+def equipos_lista(request: Request):
+    riesgos = {e["equipo_id"]: e for e in prediccion.calcular(_alcance(request))["equipos"] if e["equipo_id"]}
+    return [e | {"riesgo": riesgos.get(e["id"], {}).get("riesgo", 0), "nivel": riesgos.get(e["id"], {}).get("nivel", "bajo"),
+                 "casos": riesgos.get(e["id"], {}).get("casos", 0)} for e in equipos.listar()]
+
+
+@app.post("/api/equipos")
+def equipos_crear(d: DatosEquipo, request: Request):
+    try:
+        return {"id": equipos.crear(d.model_dump(), cliente_de(request))}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/equipos/{eid}")
+def equipos_ver(eid: int, request: Request):
+    e = equipos.obtener(eid)
+    if not e:
+        raise HTTPException(404, "Ese equipo no existe")
+    alcance = _alcance(request)
+    casos = equipos.casos_de(e, alcance)
+    return {"equipo": e, "casos": casos[:50], "riesgo": prediccion.de_equipo(eid, alcance)}
+
+
+@app.patch("/api/equipos/{eid}")
+def equipos_cambiar(eid: int, d: DatosEquipo, request: Request):
+    if not equipos.obtener(eid):
+        raise HTTPException(404)
+    try:
+        equipos.actualizar(eid, d.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.delete("/api/equipos/{eid}")
+def equipos_borrar(eid: int, request: Request):
+    exigir_admin(request)
+    equipos.borrar(eid)
+    return {"ok": True}
+
+
+@app.get("/api/equipos/{eid}/qr.svg")
+def equipos_qr(eid: int, request: Request):
+    if not equipos.obtener(eid):
+        raise HTTPException(404)
+    url = str(request.base_url).rstrip("/") + f"/#/equipos/{eid}"
+    return Response(equipos.qr_svg(url), media_type="image/svg+xml", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/prediccion")
+def ver_prediccion(request: Request, todas: bool = False):
+    return prediccion.calcular(None if (todas and es_admin(request)) else cliente_de(request))
+
+
 @app.get("/api/estadisticas")
 def ver_estadisticas(request: Request, todas: bool = False):
     """Del usuario, o de todos los técnicos si lo pide un administrador."""
@@ -713,6 +811,11 @@ def chat(p: Pregunta, request: Request):
                               "Si el usuario las pidió, dilo en una frase y sugiere buscar en el sitio del fabricante.]")
             fotos_fut = None
 
+        extra_calc = calculos.desde_texto(texto) if not especs and not display and not cierre else ""
+        if extra_calc:
+            nota_fotos += ("\n\n[NOTA DE LA APP: después de tu respuesta la app agrega una tabla con la corriente, calibre de cable, "
+                           "protecciones y variador calculados con tablas NEC. No repitas esos números ni hagas otros cálculos: "
+                           "explica en pocas líneas cómo usar esos resultados y las precauciones.]")
         mensajes = [{"role": "system", "content": SISTEMA + "\n\n" + IDIOMAS[idioma] + nota_fotos}]
         for m in historial[-12:]:
             mensajes.append({"role": m["rol"], "content": _con_imagen(m["contenido"], m.get("contexto")) if m["rol"] == "user" else m["contenido"]})
@@ -744,6 +847,9 @@ def chat(p: Pregunta, request: Request):
             aviso = f"\n\n⚠️ No pude completar la respuesta: {e}"
             respuesta += aviso
             yield _linea({"t": "tok", "c": aviso})
+        if extra_calc:
+            respuesta += extra_calc
+            yield _linea({"t": "tok", "c": extra_calc})
         placa_previa = next((m.get("contexto") for m in reversed(historial)
                              if m["rol"] == "user" and (m.get("contexto") or "").upper().startswith("TIPO: PLACA")), None)
         if not especs and not imagen and placa_previa and placa.marca_variador(texto)[0]:

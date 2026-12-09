@@ -10,3 +10,4 @@ tzdata
 psycopg[binary]
 psycopg-pool
 numpy
+segno

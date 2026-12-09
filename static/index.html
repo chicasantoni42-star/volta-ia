@@ -106,8 +106,10 @@
     <a class="nav-item" href="#/inicio" data-v="inicio"><span data-i="inicio"></span>Inicio</a>
     <a class="nav-item" href="#/diagnostico" data-v="diagnostico"><span data-i="chat"></span>Diagnóstico</a>
     <a class="nav-item" href="#/casos" data-v="casos"><span data-i="casos"></span>Casos<span class="cuenta" id="cuentaAbiertos" hidden></span></a>
+    <a class="nav-item" href="#/equipos" data-v="equipos"><span data-i="motor"></span>Equipos</a>
     <a class="nav-item" href="#/hojas" data-v="hojas"><span data-i="hoja"></span>Hojas de mantenimiento</a>
     <a class="nav-item" href="#/estadisticas" data-v="estadisticas"><span data-i="actividad"></span>Estadísticas</a>
+    <a class="nav-item" href="#/calculadoras" data-v="calculadoras"><span data-i="calculadora"></span>Calculadoras</a>
     <div class="nav-sec">Base de conocimiento</div>
     <a class="nav-item" href="#/manuales" data-v="manuales"><span data-i="libro"></span>Manuales</a>
     <div class="nav-sec solo-admin">Administración</div>
@@ -221,6 +223,40 @@
         </div>
       </section>
 
+      <!-- EQUIPOS -->
+      <section class="vista" id="vEquipos" hidden>
+        <div class="contenedor" id="equiposLista">
+          <div class="cab-vista"><div><h1>Equipos</h1><p>Inventario de variadores y motores de la planta. Cada equipo tiene su código QR para pegarlo en el tablero.</p></div><button class="btn primario" id="nuevoEquipo"><span data-i="mas"></span>Nuevo equipo</button></div>
+          <div class="panel">
+            <div class="barra-herr"><div class="con-icono"><span data-i="buscar"></span><input class="entrada" id="buscarEquipos" placeholder="Buscar por código, nombre, marca o ubicación…"></div></div>
+            <div class="tabla-env"><table class="tabla"><thead><tr><th>Equipo</th><th class="ocultar-m">Marca y modelo</th><th class="ocultar-m">Ubicación</th><th>Riesgo de falla</th><th class="ocultar-m">Casos</th></tr></thead><tbody id="tablaEquipos"></tbody></table></div>
+            <div id="vacioEquipos" hidden></div>
+          </div>
+        </div>
+        <div class="contenedor" id="equipoFicha" hidden></div>
+      </section>
+
+      <!-- CALCULADORAS -->
+      <section class="vista" id="vCalculadoras" hidden>
+        <div class="contenedor">
+          <div class="cab-vista"><div><h1>Calculadoras</h1><p>Corriente, calibre de cable, protecciones y variador para un motor, con tablas NEC / NOM-001-SEDE.</p></div></div>
+          <div class="rejilla-calc">
+            <form class="panel panel-cuerpo form-calc" id="formCalc">
+              <label class="campo">Escríbelo como lo dirías<input class="entrada" id="calcTexto" placeholder="ej. motor de 15 HP a 460 V, 40 m de cable"><small>Se llenan solos los campos de abajo.</small></label>
+              <div class="fila-2"><label class="campo">Potencia<input class="entrada" name="potencia" type="number" step="any" min="0.1" value="15" required></label>
+                <label class="campo">Unidad<select class="entrada" name="unidad"><option value="hp">HP</option><option value="kw">kW</option></select></label></div>
+              <div class="fila-2"><label class="campo">Tensión de la red (V)<select class="entrada" name="voltaje"><option>208</option><option>220</option><option>230</option><option>380</option><option>400</option><option>440</option><option selected>460</option><option>480</option><option>575</option><option>115</option><option>127</option></select></label>
+                <label class="campo">Fases<select class="entrada" name="fases"><option value="3">Trifásico</option><option value="1">Monofásico</option></select></label></div>
+              <div class="fila-2"><label class="campo">Largo del cable (m)<input class="entrada" name="longitud" type="number" step="any" min="0" value="30"></label>
+                <label class="campo">Caída máxima (%)<input class="entrada" name="caida_max" type="number" step="0.5" min="0.5" max="10" value="3"></label></div>
+              <label class="campo">Factor de servicio (placa)<select class="entrada" name="fs"><option value="1.15">1.15 o más</option><option value="1.0">1.0</option></select></label>
+              <button class="btn primario" type="submit"><span data-i="calculadora"></span>Calcular</button>
+            </form>
+            <div class="panel" id="resCalc"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- ESTADÍSTICAS -->
       <section class="vista" id="vEstadisticas" hidden>
         <div class="contenedor">
@@ -241,6 +277,7 @@
               <div class="panel"><div class="panel-cab"><h3><span data-i="actividad"></span>Casos por semana</h3><small class="tenue" id="estSemTotal"></small></div><div class="panel-cuerpo"><div class="grafica" id="estSemanas"></div></div></div>
               <div class="panel"><div class="panel-cab"><h3><span data-i="reloj"></span>Alertas de fallas repetidas</h3></div><div class="panel-cuerpo" id="estAlertas"></div></div>
             </div>
+            <div class="panel" style="margin-top:1.2rem"><div class="panel-cab"><h3><span data-i="cpu"></span>Predicción de fallas · próximos 30 días</h3><span class="etiqueta">Machine learning</span></div><div class="panel-cuerpo" id="estPrediccion"></div></div>
           </div>
         </div>
       </section>

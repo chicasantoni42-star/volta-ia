@@ -1,6 +1,6 @@
 // Service worker de Volta IA: permite instalar la app y abrirla rápido.
 // Nunca guarda respuestas de /api (datos privados): esas siempre van al servidor.
-const CACHE = "volta-v5";
+const CACHE = "volta-v6";
 const BASE = ["/", "/static/app.css", "/static/app.js", "/static/icono-192.png", "/static/icono-512.png", "/static/favicon.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", e => {

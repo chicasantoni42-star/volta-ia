@@ -647,3 +647,67 @@ a.fuente:hover { border-color: var(--acento); color: var(--acento); }
 .camara-pie .btn { background: rgba(255,255,255,.12); color: #fff; border-color: transparent; }
 .disparo { width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.25); padding: 0; }
 .disparo:hover { background: rgba(255,255,255,.45); }
+
+/* ---------- Equipos (inventario con QR) ---------- */
+.tabla tr.clic { cursor: pointer; }
+.tabla tr.clic:hover td { background: var(--superficie-2); }
+.avatar.cuadro { border-radius: 10px; background: var(--superficie-2); color: var(--texto); border: 1px solid var(--borde); }
+.avatar.cuadro svg { width: 1.1rem; height: 1.1rem; }
+.riesgo { display: inline-flex; align-items: center; gap: .4rem; font-size: .8em; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; white-space: nowrap; }
+.riesgo i { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.riesgo.alto { color: var(--peligro); background: var(--peligro-suave); }
+.riesgo.medio { color: var(--aviso); background: var(--aviso-suave); }
+.riesgo.bajo { color: var(--ok); background: var(--ok-suave); }
+.volver { display: inline-flex; align-items: center; gap: .25rem; color: var(--suave); text-decoration: none; font-size: .88em; font-weight: 600; margin-bottom: .3rem; }
+.volver svg { width: 1rem; height: 1rem; transform: rotate(180deg); }
+.volver:hover { color: var(--texto); }
+.acc-ficha { display: flex; gap: .5rem; flex-wrap: wrap; }
+.rejilla-ficha { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.2rem; align-items: start; }
+.panel-cab h3 svg { width: 1.05rem; height: 1.05rem; }
+.datos-eq { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .9rem 1.2rem; }
+.datos-eq small { display: block; color: var(--suave); font-size: .78em; }
+.datos-eq b { font-weight: 600; }
+.medidor { display: flex; align-items: center; gap: .8rem; margin-bottom: .6rem; }
+.medidor b { font-size: 2rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.barra-riesgo { height: 10px; border-radius: 6px; background: var(--superficie-2); border: 1px solid var(--borde); overflow: hidden; }
+.barra-riesgo i { display: block; height: 100%; border-radius: 2px 4px 4px 2px; animation: crecer-h .7s cubic-bezier(.2, .8, .2, 1) both; transform-origin: left; }
+.barra-riesgo i.alto { background: var(--peligro); } .barra-riesgo i.medio { background: var(--aviso); } .barra-riesgo i.bajo { background: var(--ok); }
+.factores { margin: .9rem 0 .4rem; padding-left: 1.1rem; display: grid; gap: .25rem; color: var(--texto); font-size: .92em; }
+.rec { display: flex; gap: .5rem; align-items: flex-start; background: var(--superficie-2); border: 1px solid var(--borde); padding: .65rem .8rem; border-radius: 10px; font-size: .9em; margin: .6rem 0 0; }
+.rec svg { width: 1rem; height: 1rem; flex: none; margin-top: .15rem; }
+.etiqueta-qr .panel-cuerpo { display: grid; justify-items: center; gap: .3rem; text-align: center; }
+.etiqueta-qr img { width: 220px; height: 220px; border-radius: 10px; background: #fff; padding: 6px; border: 1px solid var(--borde); }
+.etiqueta-qr b { font-size: 1.2rem; }
+.etiqueta-qr small { color: var(--suave); }
+.modelo-ml { display: flex; gap: .55rem; align-items: flex-start; font-size: .9em; color: var(--suave); margin: 0 0 .9rem; }
+.modelo-ml svg { width: 1.05rem; height: 1.05rem; flex: none; margin-top: .1rem; }
+details.pesos { margin-top: .9rem; font-size: .88em; }
+details.pesos summary { cursor: pointer; color: var(--suave); font-weight: 600; }
+details.pesos div { display: flex; justify-content: space-between; max-width: 340px; padding: .25rem 0; border-bottom: 1px dashed var(--borde); }
+details.pesos b { font-variant-numeric: tabular-nums; }
+
+/* ---------- Calculadoras ---------- */
+.rejilla-calc { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.form-calc { display: grid; gap: .85rem; }
+.form-calc .campo small { color: var(--suave); }
+.destacados { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin-bottom: 1rem; }
+.destacados div { background: var(--superficie-2); border: 1px solid var(--borde); border-radius: 12px; padding: .7rem .8rem; }
+.destacados small { display: block; color: var(--suave); font-size: .78em; }
+.destacados b { font-size: 1.05rem; line-height: 1.25; display: block; }
+.tabla.calc td b { font-weight: 650; }
+.solo-m { display: none; }
+@media (max-width: 900px) {
+  .rejilla-ficha, .rejilla-calc { grid-template-columns: minmax(0, 1fr); }
+  .destacados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .solo-m { display: block; color: var(--suave); font-size: .82em; font-weight: 400; margin-top: .15rem; }
+}
+.tabla.calc { table-layout: fixed; width: 100%; }
+.tabla.calc th:nth-child(1), .tabla.calc td:nth-child(1) { width: 26%; }
+.tabla.calc th:nth-child(2), .tabla.calc td:nth-child(2) { width: 30%; }
+.tabla.calc td { padding: .65rem .8rem; white-space: normal; overflow-wrap: anywhere; font-size: .92em; }
+.tabla.calc th { padding: .6rem .8rem; }
+.tabla.pred { table-layout: fixed; width: 100%; }
+.tabla.pred th:nth-child(1) { width: 32%; } .tabla.pred th:nth-child(2) { width: 18%; }
+.tabla.pred td { white-space: normal; overflow-wrap: anywhere; padding: .65rem .8rem; }
+.tabla.pred th { padding: .6rem .8rem; }
+@media (max-width: 900px) { .tabla.pred th:nth-child(1) { width: 60%; } .tabla.pred th:nth-child(2) { width: 40%; } }
