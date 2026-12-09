@@ -3,7 +3,7 @@ services:
     name: volta-ia
     runtime: docker
     plan: free
-    healthCheckPath: /api/estado
+    healthCheckPath: /api/salud
     envVars:
       - key: GROQ_API_KEY
         sync: false

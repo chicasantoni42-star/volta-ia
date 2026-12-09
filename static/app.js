@@ -1158,7 +1158,7 @@ async function enviar(texto) {
       }
     }
   } catch (e) {
-    if (e.message !== "sesion") { respuesta = "⚠️ No hay conexión con el servidor. Revisa que la PC servidor siga encendida e inténtalo de nuevo."; r.burbuja.innerHTML = md(respuesta); }
+    if (e.message !== "sesion") { respuesta = "⚠️ Se cortó la conexión con el servidor. Espera unos segundos y vuelve a enviar tu mensaje (si la app estuvo sin usarse, el servidor tarda hasta un minuto en despertar)."; r.burbuja.innerHTML = md(respuesta); }
   }
   r.burbuja.classList.remove("cursor"); if (!respuesta) pasos.remove();
   if (respuesta) { const final = respuesta; accionesRespuesta(r.cuerpo, () => final); }

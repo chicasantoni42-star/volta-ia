@@ -140,7 +140,7 @@ def analizar_imagen(imagen_b64, texto, tipo="image/jpeg"):
 
 # ---------- Seguridad: sesiones de usuario ----------
 COOKIE = "volta_sesion"
-PUBLICAS = {"/api/estado", "/api/auth/estado", "/api/auth/entrar", "/api/auth/configurar"}
+PUBLICAS = {"/api/salud", "/api/estado", "/api/auth/estado", "/api/auth/entrar", "/api/auth/configurar"}
 ESTATICOS = RAIZ / "static"
 
 
@@ -945,6 +945,12 @@ def ver_hoja(hid: str, request: Request):
     if not h or (h["cliente"] != cliente_de(request) and not es_admin(request)):
         raise HTTPException(404)
     return HTMLResponse(hojas.render(h))
+
+
+@app.get("/api/salud")
+def salud():
+    """Chequeo de salud para Render: responde al instante sin tocar la base ni la IA."""
+    return {"ok": True}
 
 
 # ---------- Rutas sueltas ----------

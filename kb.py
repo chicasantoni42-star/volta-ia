@@ -305,6 +305,8 @@ def trocear(texto, n=1200):
 def extraer_pdf(datos: bytes):
     import pdfplumber
 
+    import gc
+
     paginas = []
     with pdfplumber.open(io.BytesIO(datos)) as pdf:
         for i, p in enumerate(pdf.pages):
@@ -312,7 +314,12 @@ def extraer_pdf(datos: bytes):
                 txt = p.dedupe_chars(tolerance=1).extract_text(x_tolerance=1.5) or ""
             except Exception:
                 txt = p.extract_text() or ""
+            finally:
+                p.close()   # libera la memoria de la página (manuales de cientos de páginas en un servidor de 512 MB)
             paginas.append((i + 1, txt.replace("\x00", "").strip()))
+            if i % 25 == 24:
+                gc.collect()
+    gc.collect()
     return paginas
 
 

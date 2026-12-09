@@ -54,16 +54,33 @@ def _texto_html(html):
     return titulo, "\n".join(lineas)
 
 
-def _texto_pdf(datos, max_paginas=60):
-    import pdfplumber
+_LOCK_PDF = __import__("threading").Lock()
+
+
+def _texto_pdf(datos, max_paginas=40):
+    """Texto de un PDF de internet con pypdfium2 (mucho más liviano que pdfplumber: el servidor gratis tiene 512 MB).
+    Se lee un PDF a la vez y página por página, liberando cada una."""
+    import gc
+
+    import pypdfium2 as pdfium
 
     partes = []
-    with pdfplumber.open(io.BytesIO(datos)) as pdf:
-        for p in pdf.pages[:max_paginas]:
-            try:
-                partes.append(p.extract_text() or "")
-            except Exception:
-                continue
+    with _LOCK_PDF:
+        pdf = pdfium.PdfDocument(datos)
+        try:
+            for i in range(min(len(pdf), max_paginas)):
+                pagina = pdf[i]
+                try:
+                    tp = pagina.get_textpage()
+                    partes.append(tp.get_text_range() or "")
+                    tp.close()
+                except Exception:
+                    pass
+                finally:
+                    pagina.close()
+        finally:
+            pdf.close()
+        gc.collect()
     texto = "\n".join(partes)
     lineas = [" ".join(l.split()) for l in texto.splitlines()]
     return "\n".join(l for l in lineas if len(l) >= 15)
@@ -137,7 +154,8 @@ def _leer(item, consulta):
         if not r.ok:
             return None
         tipo = r.headers.get("Content-Type", "").lower()
-        datos = r.raw.read(15_000_000, decode_content=True)
+        datos = r.raw.read(8_000_000, decode_content=True)   # tope de 8 MB por página o PDF (memoria del servidor)
+        r.close()
         if "pdf" in tipo or url.lower().split("?")[0].endswith(".pdf") or datos[:5] == b"%PDF-":
             titulo, texto = "", _texto_pdf(datos)
         elif "html" in tipo or "text" in tipo:
