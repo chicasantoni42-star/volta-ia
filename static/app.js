@@ -374,18 +374,21 @@ function osciloscopio(cv, o = {}) {
   if (!cv) return null;
   const cx = cv.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2);
   const op = { ciclos: 2.2, portadora: 21, rejilla: true, velocidad: .00035, fases: 1, amp: .32, ...o };
-  let W = 0, H = 0, vivo = true, id = 0;
+  let W = 0, H = 0, vivo = true, id = 0, faseAcum = 0, tPrev = performance.now();
   const t0 = performance.now();
   const tam = () => { const r = cv.getBoundingClientRect(); W = cv.width = Math.max(1, Math.round(r.width * dpr)); H = cv.height = Math.max(1, Math.round(r.height * dpr)); };
   new ResizeObserver(tam).observe(cv); tam();
   const color = (n, d) => getComputedStyle(cv).getPropertyValue(n).trim() || d;
   const dibujar = ahora => {
     if (!vivo) return;
+    op.alDibujar?.(ahora);
     if (cv.isConnected && cv.offsetParent !== null && W > 2 && !document.hidden) {
-      const fase = sinMovimiento ? .6 : (ahora - t0) * op.velocidad;
+      if (op.frec) { faseAcum += (ahora - tPrev) * op.velocidad * (op.frec() / 60); tPrev = ahora; }
+      const fase = sinMovimiento ? .6 : op.frec ? faseAcum : (ahora - t0) * op.velocidad;
       const cPwm = color("--osc-pwm", "rgba(242,169,0,.4)"), cSen = color("--osc-seno", "#8fb0ff"), cRej = color("--osc-rejilla", "rgba(255,255,255,.07)");
       cx.clearRect(0, 0, W, H);
-      const mid = H / 2, amp = H * op.amp, k = (Math.PI * 2 * op.ciclos) / W;
+      const fr = op.frec ? Math.max(.02, op.frec() / 60) : 1;   // fracción de la frecuencia nominal
+      const mid = H / 2, amp = H * op.amp * (op.frec ? .25 + .75 * fr : 1), k = (Math.PI * 2 * op.ciclos * (op.frec ? .25 + .75 * fr : 1)) / W;
       if (op.rejilla) {   // retícula del osciloscopio: 10 × 8 divisiones
         cx.strokeStyle = cRej; cx.lineWidth = dpr; cx.beginPath();
         for (let i = 1; i < 10; i++) { const x = Math.round(W * i / 10) + .5; cx.moveTo(x, 0); cx.lineTo(x, H); }
@@ -396,7 +399,7 @@ function osciloscopio(cv, o = {}) {
       cx.strokeStyle = cPwm; cx.lineWidth = 1.3 * dpr; cx.lineJoin = "miter"; cx.beginPath();
       let antes = null;
       for (let x = 0; x <= W; x += dpr) {
-        const ref = Math.sin(x * k - fase * 6) * .9;
+        const ref = Math.sin(x * k - fase * 6) * .9 * (op.frec ? .2 + .8 * fr : 1);   // índice de modulación ∝ f (V/f)
         const u = (x / W * op.ciclos * op.portadora) % 1;
         const tri = 2 * Math.abs(u * 2 - 1) - 1;
         const y = mid - (ref > tri ? 1 : -1) * amp * 1.12;
@@ -421,9 +424,47 @@ function osciloscopio(cv, o = {}) {
   if (sinMovimiento) new ResizeObserver(() => requestAnimationFrame(dibujar)).observe(cv);
   return () => { vivo = false; cancelAnimationFrame(id); };
 }
-let paraAcceso = null, paraHero = null;
+/* Motor virtual: arranca con una rampa de aceleración (0 → 60 Hz) como un variador real.
+   La frecuencia mueve el osciloscopio (V/f constante), el rotor y las lecturas del display. */
+function motorVirtual({ rampa = 4200, nominal = 60, polos = 4, desliz = .028, alCambiar } = {}) {
+  let t0 = null, f = 0, ang = 0, prev = 0;
+  const m = {
+    get f() { return f; },
+    arrancar() { t0 = performance.now(); },
+    paso(ahora) {
+      if (t0 === null) t0 = ahora;
+      const k = sinMovimiento ? 1 : Math.min(1, (ahora - t0) / rampa);
+      const curva = k < 1 ? k * k * (3 - 2 * k) : 1;   // rampa en S
+      f = nominal * curva + (k >= 1 && !sinMovimiento ? Math.sin(ahora / 900) * .08 : 0);
+      ang = (ang + (ahora - (prev || ahora)) * f * .006) % 360; prev = ahora;
+      alCambiar?.(f, f * 120 / polos * (1 - desliz * Math.min(1, f / nominal)), ang, k >= 1);
+    }
+  };
+  return m;
+}
+let paraAcceso = null, paraHero = null, motorHero = null, motorAcceso = null;
 function animarAcceso() {
-  if (!paraAcceso) paraAcceso = osciloscopio($("#lienzoAcceso"), { ciclos: 1.6, portadora: 15, fases: 3, amp: .2 });
+  if (paraAcceso) { motorAcceso?.arrancar(); return; }
+  motorAcceso = motorVirtual({ rampa: 5000, alCambiar: f => { const e = $("#accHz"); if (e) e.textContent = f.toFixed(1); } });
+  paraAcceso = osciloscopio($("#lienzoAcceso"), { ciclos: 1.6, portadora: 15, fases: 3, amp: .2, frec: () => motorAcceso.f, alDibujar: t => motorAcceso.paso(t) });
+}
+function dibujarRotor() {
+  const g = $("#rotor"); if (!g || g.childElementCount) return;
+  // Rotor de jaula de ardilla visto de frente: 12 barras alrededor del eje
+  g.innerHTML = Array.from({ length: 12 }, (_, i) => `<rect x="-3" y="-34" width="6" height="16" rx="2" transform="rotate(${i * 30})"/>`).join("") + '<circle r="20" class="nucleo"/>';
+}
+function animarHero() {
+  dibujarRotor();
+  if (motorHero) { motorHero.arrancar(); return; }
+  const hz = $("#lecHz"), rpm = $("#lecRpm"), est = $("#lecEstado"), rot = $("#rotor"), caja = $(".osc-hero-caja");
+  motorHero = motorVirtual({ alCambiar: (f, n, ang, listo) => {
+    hz.textContent = f.toFixed(1); rpm.textContent = Math.round(n);
+    rot.setAttribute("transform", `rotate(${ang.toFixed(1)})`);
+    est.textContent = listo ? "RUN" : f < .5 ? "STOP" : "ACEL";
+    caja.classList.toggle("en-marcha", listo);
+  } });
+  paraHero = osciloscopio($(".osc-hero"), { ciclos: 2, portadora: 13, rejilla: false, amp: .3, fases: 3, frec: () => motorHero.f, alDibujar: t => motorHero.paso(t) });
+  $(".osc-hero-caja").onclick = () => motorHero.arrancar();   // tocar el tablero vuelve a arrancar el motor
 }
 
 /* ============================================================
@@ -521,6 +562,16 @@ function enrutar() {
   cfg.cargar(param);
 }
 addEventListener("hashchange", enrutar);
+/* Onda al tocar: responde al toque en botones, menú y tarjetas */
+document.addEventListener("pointerdown", e => {
+  if (sinMovimiento) return;
+  const el = e.target.closest(".btn, .nav-item, .ejemplo, .fila-caso, .item-caso, #tabbar button, .accion");
+  if (!el || el.disabled) return;
+  const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, o = document.createElement("span");
+  o.className = "onda-toque"; o.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  if (getComputedStyle(el).position === "static") el.style.position = "relative";
+  el.style.overflow = "hidden"; el.appendChild(o); setTimeout(() => o.remove(), 600);
+});
 /* Indicador del menú: se desliza hasta la sección activa */
 function moverIndicador() {
   const nav = $("#nav"), on = $(".nav-item.on", nav);
@@ -572,8 +623,10 @@ function filaCaso(c) {
   return `<button class="fila-caso" data-id="${c.id}"><div class="ic">${ico(c.estado === "resuelta" ? "resuelto" : "chat")}</div>
     <div class="t"><b>${esc(c.titulo)}</b><small>${hace(c.actualizada)}</small></div><span class="insignia ${c.estado}">${c.estado === "resuelta" ? "Resuelto" : "En seguimiento"}</span></button>`;
 }
+let panelVisto = false;
 async function cargarPanel() {
-  if (!paraHero) paraHero = osciloscopio($(".osc-hero"), { ciclos: 2, portadora: 13, rejilla: false, amp: .3, fases: 3 });
+  animarHero();
+  if (!panelVisto && !sinMovimiento) { panelVisto = true; $("#vInicio").classList.add("escalonar"); setTimeout(() => $("#vInicio").classList.remove("escalonar"), 1600); }
   const h = new Date().getHours();
   $("#saludo").textContent = `${h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches"}, ${yo.nombre.split(" ")[0]}`;
   pintarEstadoSistema();
@@ -1172,6 +1225,7 @@ document.addEventListener("keydown", e => {
 
 /* ---------- Enviar ---------- */
 async function enviar(texto) {
+  if (!sinMovimiento) $("#enviar").animate([{ transform: "translateY(0)" }, { transform: "translateY(-5px) scale(1.06)" }, { transform: "translateY(0)" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
   texto = (texto ?? entrada.value).trim();
   const img = pendienteImg, modo = modoImagen;
   if ((!texto && !img) || ocupado) return;

@@ -857,3 +857,63 @@ h1, h2, h3 { letter-spacing: -.015em; }
 .rejilla-panel > div[style*="grid"] { grid-template-columns: minmax(0, 1fr); }
 .fila-caso .t, .item-caso .t { min-width: 0; }
 .fila-caso .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+
+/* ---------- v4.1 · Movimiento con sentido ---------- */
+/* Display del variador en el Inicio: rotor, frecuencia, velocidad y estado */
+.osc-hero-caja { position: relative; cursor: pointer; }
+.lecturas { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 1.1rem; padding: .7rem 1rem;
+  background: linear-gradient(transparent, rgba(8, 15, 30, .9) 32%); padding-top: 1.4rem; }
+.rotor { width: 52px; height: 52px; flex: none; }
+.rotor .estator { fill: none; stroke: rgba(157, 184, 255, .35); stroke-width: 3; }
+.rotor .entrehierro { fill: rgba(157, 184, 255, .06); stroke: rgba(157, 184, 255, .15); }
+.rotor #rotor rect { fill: #9db8ff; }
+.rotor .nucleo { fill: none; stroke: #9db8ff; stroke-width: 2; }
+.rotor .eje { fill: #f2a900; }
+.lect small { display: block; font-size: .68rem; color: #8094b8; }
+.lect b { font-family: var(--mono); font-weight: 600; font-size: 1.05rem; color: #e6ecf5; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: .25rem; }
+.lect b em { font-style: normal; font-size: .7rem; color: #8094b8; }
+.lect:nth-child(2) b span { min-width: 3.4ch; display: inline-block; text-align: right; }
+.lect:nth-child(3) b span { min-width: 4ch; display: inline-block; text-align: right; }
+.lect.run b { align-items: center; color: #ffcf5c; }
+.lect.run i { width: .55rem; height: .55rem; border-radius: 50%; background: #f2a900; box-shadow: 0 0 0 3px rgba(242, 169, 0, .2); animation: led .5s steps(2) infinite; }
+.en-marcha .lect.run b { color: #4ade80; }
+.en-marcha .lect.run i { background: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, .7); animation: none; }
+@keyframes led { 50% { opacity: .25; } }
+.osc-hero-caja:hover .estator { stroke: rgba(242, 169, 0, .6); }
+
+/* Entrada del Inicio: una sola secuencia al abrir la app */
+.escalonar .hero { animation: subir .5s cubic-bezier(.2, .8, .2, 1) both; }
+.escalonar .kpis > * { animation: subir .5s cubic-bezier(.2, .8, .2, 1) both; }
+.escalonar .kpis > :nth-child(1) { animation-delay: .12s; } .escalonar .kpis > :nth-child(2) { animation-delay: .18s; }
+.escalonar .kpis > :nth-child(3) { animation-delay: .24s; } .escalonar .kpis > :nth-child(4) { animation-delay: .3s; }
+.escalonar .rejilla-panel .panel { animation: subir .55s cubic-bezier(.2, .8, .2, 1) .38s both; }
+@keyframes subir { from { opacity: 0; transform: translateY(14px); } }
+.grafica .barra-g { transform-origin: bottom; animation: crecer-v .6s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes crecer-v { from { transform: scaleY(0); } }
+
+/* Onda al tocar */
+.onda-toque { position: absolute; border-radius: 50%; pointer-events: none; background: currentColor; opacity: .14; transform: scale(0); animation: onda-toque .6s ease-out forwards; }
+@keyframes onda-toque { to { transform: scale(1); opacity: 0; } }
+
+/* Iconos que responden al pasar el cursor */
+.nav-item svg { transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.nav-item:hover svg { transform: translateX(2px); }
+.btn svg { transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+.btn:hover svg { transform: scale(1.08); }
+.hero .btn.blanco:hover svg { transform: rotate(90deg); }
+
+/* Mensajes del chat: el de la IA entra deslizándose, las fuentes aparecen una tras otra */
+.msg.assistant { animation: entrar-ia .35s cubic-bezier(.2, .8, .2, 1); }
+@keyframes entrar-ia { from { opacity: 0; transform: translateX(-8px); } }
+.msg.user { animation: entrar-yo .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes entrar-yo { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.fuentes > *, .tira > * { animation: subir .4s cubic-bezier(.2, .8, .2, 1) both; }
+.fuentes > :nth-child(2), .tira > :nth-child(2) { animation-delay: .06s; } .fuentes > :nth-child(3), .tira > :nth-child(3) { animation-delay: .12s; }
+.fuentes > :nth-child(4), .tira > :nth-child(4) { animation-delay: .18s; } .fuentes > :nth-child(n+5), .tira > :nth-child(n+5) { animation-delay: .24s; }
+
+@media (max-width: 900px) {
+  .osc-hero-caja { height: 150px; }
+  .lecturas { gap: .8rem; padding: .55rem .9rem; }
+  .rotor { width: 40px; height: 40px; }
+  .lect b { font-size: .95rem; }
+}

@@ -45,7 +45,7 @@
         <div class="rasgo"><div class="ic" data-i="hoja"></div><div><b>Deja registro</b><small>Hojas de mantenimiento con las normas ISO que aplican.</small></div></div>
       </div>
     </div>
-    <div class="acceso-pie"><span class="lectura-osc" aria-hidden="true">60 Hz · 460 V</span>Proyecto final de Inteligencia Artificial, UTH</div>
+    <div class="acceso-pie"><span class="lectura-osc" aria-hidden="true"><span id="accHz">0.0</span> Hz · 460 V</span>Proyecto final de Inteligencia Artificial, UTH</div>
   </div>
 
   <div class="acceso-form">
@@ -148,7 +148,15 @@
       <section class="vista" id="vInicio" hidden>
         <div class="contenedor">
           <div class="hero">
-            <div class="osc-hero-caja" aria-hidden="true"><canvas class="osc-hero"></canvas></div>
+            <div class="osc-hero-caja" aria-hidden="true">
+              <canvas class="osc-hero"></canvas>
+              <div class="lecturas">
+                <svg class="rotor" viewBox="-50 -50 100 100"><circle r="46" class="estator"/><circle r="38" class="entrehierro"/><g id="rotor"></g><circle r="7" class="eje"/></svg>
+                <div class="lect"><small>Frecuencia</small><b><span id="lecHz">0.0</span><em>Hz</em></b></div>
+                <div class="lect"><small>Velocidad</small><b><span id="lecRpm">0</span><em>rpm</em></b></div>
+                <div class="lect run"><small>Estado</small><b><i></i><span id="lecEstado">STOP</span></b></div>
+              </div>
+            </div>
             <svg class="fondo" hidden viewBox="0 0 220 160" aria-hidden="true"><rect x="80" y="18" width="50" height="24" rx="4" fill="none" stroke="#fff" stroke-width="5"/><rect x="40" y="42" width="126" height="84" rx="18" fill="none" stroke="#fff" stroke-width="5"/><path d="M60 52v64M78 52v64M96 52v64M114 52v64M132 52v64M150 52v64" stroke="#fff" stroke-width="4"/><rect x="166" y="72" width="40" height="22" rx="4" fill="none" stroke="#fff" stroke-width="5"/><circle cx="22" cy="84" r="18" fill="none" stroke="#fff" stroke-width="5"/></svg>
             <div><h1 id="saludo">Hola</h1><p id="saludoSub">¿Qué equipo vamos a revisar hoy?</p></div>
             <div class="acciones-hero">
