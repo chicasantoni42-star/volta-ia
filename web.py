@@ -95,7 +95,12 @@ def _ddgs():
 
 def tavily_clave():
     """Clave de Tavily (buscador hecho para IA, 1000 búsquedas gratis al mes). Sin clave se usa DuckDuckGo/Bing."""
-    return (os.environ.get("TAVILY_API_KEY") or "").strip()
+    clave = (os.environ.get("TAVILY_API_KEY") or "").strip()
+    if clave and not clave.isascii():
+        # Pasa si se copió la clave "tapada" (con puntitos) del panel de Tavily en vez de la clave completa
+        print("[web] TAVILY_API_KEY no es válida: copia la clave completa con el botón de copiar de app.tavily.com", flush=True)
+        return ""
+    return clave
 
 
 def _tavily(consulta, n, imagenes=False):

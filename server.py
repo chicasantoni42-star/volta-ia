@@ -658,16 +658,36 @@ def chat(p: Pregunta, request: Request):
                 equipo = web.equipo_para_imagenes(primera, texto, extra)
                 if equipo and (not historial or PIDE_FOTOS.search(texto)):
                     fotos_fut = ejecutor.submit(web.imagenes, equipo, 6)
-                yield _linea({"t": "paso", "c": "Buscando en la web…"})
+                pide_fotos = bool(historial) and bool(PIDE_FOTOS.search(texto))
+                # Para buscar en la web no sirven frases como "muéstrame imágenes": se quita lo que no es del equipo
+                base_web = re.sub(r"\b(mu[eé]strame|ens[eé][nñ]ame|dame|quiero ver|ver|unas?|las?|los|del?|fotos?|im[aá]gen(es)?|"
+                                  r"por favor|show me|pictures?|images?)\b", " ", base_web, flags=re.I)
+                yield _linea({"t": "paso", "c": "Buscando fotos del equipo…" if pide_fotos else "Buscando en la web…"})
                 q = " ".join((primera + " " + base_web).split())[:180]
-                paginas = web.buscar(q, resultados=6, paginas=3, idioma=idioma)
+                if not pide_fotos or len(re.findall(r"\w+", base_web)) > 2:
+                    paginas = web.buscar(q, resultados=6, paginas=3, idioma=idioma)
         fuentes = [{"id": f"M{i}", "tipo": "manual", "titulo": m["titulo"], "pagina": m["pagina"], "codigo": m["codigo"]}
                    for i, m in enumerate(manuales, 1)]
         fuentes += [{"id": f"W{i}", "tipo": "web", "titulo": w["titulo"], "url": w["url"]} for i, w in enumerate(paginas, 1)]
         yield _linea({"t": "fuentes", "fuentes": fuentes})
         fotos = []
+        nota_fotos = ""
+        if fotos_fut is not None:
+            # Se esperan las fotos antes de redactar para que la IA sepa si se están mostrando o no
+            try:
+                fotos = fotos_fut.result(timeout=20) or []
+            except Exception:
+                fotos = []
+            if fotos:
+                yield _linea({"t": "imagenes", "imagenes": fotos})
+                nota_fotos = (f"\n\n[NOTA DE LA APP: debajo de tu respuesta la app ya muestra {len(fotos)} fotos de referencia del equipo "
+                              "sacadas de internet. No digas que no tienes imágenes; si el usuario pidió fotos, menciónalas en una frase.]")
+            else:
+                nota_fotos = ("\n\n[NOTA DE LA APP: se buscaron fotos del equipo en internet y no se encontraron fotos confiables. "
+                              "Si el usuario las pidió, dilo en una frase y sugiere buscar en el sitio del fabricante.]")
+            fotos_fut = None
 
-        mensajes = [{"role": "system", "content": SISTEMA + "\n\n" + IDIOMAS[idioma]}]
+        mensajes = [{"role": "system", "content": SISTEMA + "\n\n" + IDIOMAS[idioma] + nota_fotos}]
         for m in historial[-12:]:
             mensajes.append({"role": m["rol"], "content": _con_imagen(m["contenido"], m.get("contexto")) if m["rol"] == "user" else m["contenido"]})
         actual = _con_imagen(texto or "(El usuario envió solo una foto.)", vision)
