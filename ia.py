@@ -190,6 +190,7 @@ def stream(mensajes, temperatura=0.3):
         with requests.post(f"{base_url()}/chat/completions", json=cuerpo, headers=_cabeceras(), stream=True, timeout=(10, 300)) as r:
             if not r.ok:
                 raise _error_nube(r)
+            r.encoding = "utf-8"  # el stream SSE no trae charset y requests asumía latin-1
             filtro = _SinPensamiento()
             for linea in r.iter_lines(decode_unicode=True):
                 if not linea or not linea.startswith("data:"):
