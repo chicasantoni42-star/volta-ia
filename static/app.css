@@ -639,3 +639,11 @@ a.fuente:hover { border-color: var(--acento); color: var(--acento); }
 .alerta-est small { color: var(--suave); }
 #estSemanas { height: 150px; }
 @media (max-width: 900px) { .rejilla-est { grid-template-columns: minmax(0, 1fr); } .fila-bh { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) 2rem; } }
+
+/* ---------- Cámara ---------- */
+.camara-v { background: #000 !important; padding: 0 !important; overflow: hidden; width: min(92vw, 760px) !important; border-radius: 16px; display: flex; flex-direction: column; }
+.camara-v video { width: 100%; max-height: 72vh; background: #000; display: block; object-fit: contain; }
+.camara-pie { display: flex; align-items: center; justify-content: space-between; padding: .8rem 1rem; background: #000; }
+.camara-pie .btn { background: rgba(255,255,255,.12); color: #fff; border-color: transparent; }
+.disparo { width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.25); padding: 0; }
+.disparo:hover { background: rgba(255,255,255,.45); }

@@ -592,8 +592,8 @@ async function cargarEstadisticas() {
 
 function actualizarCuenta(n) { const c = $("#cuentaAbiertos"); c.hidden = !n; c.textContent = n; }
 $("#refrescarEstado").onclick = () => revisarServidor().then(() => avisar("Estado actualizado.", "ok", 2000));
-$("#heroPlaca").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { placaPendiente = true; $("#archivoImg").click(); }, 150); };
-$("#heroDisplay").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { placaPendiente = "display"; $("#archivoImg").click(); }, 150); };
+$("#heroPlaca").onclick = () => { placaPendiente = true; abrirCamara(); location.hash = "#/diagnostico/nuevo"; };
+$("#heroDisplay").onclick = () => { placaPendiente = "display"; abrirCamara(); location.hash = "#/diagnostico/nuevo"; };
 
 /* ============================================================
    Diagnóstico (chat)
@@ -809,6 +809,29 @@ $("#modoEspecs").onclick = () => marcarModo(modoImagen === "especificaciones" ? 
 $("#modoDisplay").onclick = () => marcarModo(modoImagen === "display" ? "auto" : "display");
 function quitarImagen() { marcarModo("auto"); pendienteImg = null; $("#previa").hidden = true; $("#previa img").removeAttribute("src"); actualizarEnviar(); }
 $("#btnAdjuntar").onclick = () => $("#archivoImg").click();
+/* Cámara: en celular abre la cámara del teléfono; en compu usa la webcam en vivo */
+const esTactil = matchMedia("(pointer: coarse)").matches;
+let flujoCam = null;
+function cerrarCamara() { flujoCam?.getTracks().forEach(t => t.stop()); flujoCam = null; $("#camaraModal").classList.remove("abierto"); }
+async function abrirCamara() {
+  if (esTactil || !navigator.mediaDevices?.getUserMedia) { $("#camaraImg").click(); return; }
+  try {
+    flujoCam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    $("#camaraVideo").srcObject = flujoCam; $("#camaraModal").classList.add("abierto");
+  } catch (e) {
+    avisar(e.name === "NotAllowedError" ? "Permite el acceso a la cámara en el candado de la barra de direcciones, o elige una foto." : "No encontré una cámara; elige una foto.", "aviso-a", 6000);
+    $("#archivoImg").click();
+  }
+}
+$("#btnCamara").onclick = abrirCamara;
+$("#camaraImg").onchange = e => { adjuntarImagen(e.target.files[0]); e.target.value = ""; };
+$("#camaraCerrar").onclick = cerrarCamara;
+$("#camaraGaleria").onclick = () => { cerrarCamara(); $("#archivoImg").click(); };
+$("#camaraDisparo").onclick = () => {
+  const v = $("#camaraVideo"), c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0);
+  c.toBlob(b => { cerrarCamara(); if (b) adjuntarImagen(new File([b], "foto.jpg", { type: "image/jpeg" })); }, "image/jpeg", 0.9);
+};
 $("#archivoImg").onchange = e => { adjuntarImagen(e.target.files[0]); e.target.value = ""; };
 $("#quitarImg").onclick = quitarImagen;
 entrada.addEventListener("paste", e => { const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/")); if (it) { e.preventDefault(); adjuntarImagen(it.getAsFile()); } });
@@ -945,7 +968,7 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (grabando || reconoc) pararMic(true);
   if (dialogoAbierto && !dialogoAbierto.fijo) dialogoAbierto.cerrar(false);
-  $("#visor").classList.remove("abierto"); $("#menuUsuario").hidden = true; document.body.classList.remove("nav-abierto");
+  $("#visor").classList.remove("abierto"); if (flujoCam) cerrarCamara(); $("#menuUsuario").hidden = true; document.body.classList.remove("nav-abierto");
 });
 
 /* ---------- Enviar ---------- */

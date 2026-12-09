@@ -206,6 +206,8 @@
               <div class="barra-caja">
                 <button class="boton-r" id="btnAdjuntar" title="Adjuntar foto (código de falla, placa o daño)" data-i="clip"></button>
                 <input type="file" id="archivoImg" accept="image/*" hidden>
+                <button class="boton-r" id="btnCamara" title="Tomar foto con la cámara" data-i="camara"></button>
+                <input type="file" id="camaraImg" accept="image/*" capture="environment" hidden>
                 <button class="boton-r" id="btnMic" title="Mensaje de voz" data-i="mic"></button>
                 <span id="reloj" hidden>0:00</span><span id="nivel" hidden title="Nivel del micrófono"><i></i></span>
                 <button class="chip-web on" id="btnWeb" title="Buscar también en internet"><span data-i="globo"></span><span class="txt">Buscar en la web</span></button>
@@ -364,6 +366,8 @@
 
 <!-- ============ Ventanas ============ -->
 <div class="modal" id="modal"><div class="ventana" role="dialog" aria-modal="true"><div class="v-cab"><div class="ic-v" data-ic></div><h3 data-titulo></h3></div><div class="v-cuerpo" data-cuerpo></div><div class="v-pie" data-pie></div></div></div>
+<div class="modal" id="camaraModal"><div class="ventana camara-v"><video id="camaraVideo" autoplay playsinline muted></video>
+  <div class="camara-pie"><button class="btn" id="camaraCerrar">Cancelar</button><button class="disparo" id="camaraDisparo" aria-label="Tomar foto"></button><button class="btn" id="camaraGaleria">Galería</button></div></div></div>
 <div class="modal" id="visor"><div class="ventana"><img alt="Imagen"><div class="visor-pie"></div></div></div>
 <div id="avisos" aria-live="polite"></div>
 
