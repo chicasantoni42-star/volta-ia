@@ -23,6 +23,21 @@ MARCAS = r"(schneider|altivar|atv\s?\d+\w*|abb|acs\s?\d+\w*|allen[- ]bradley|pow
          r"leeson|wegmotor|regal|nema|iec)"
 PALABRAS_EQUIPO = r"(variador|vfd|drive|inversor|convertidor|motor|servomotor|arrancador)"
 
+# Errores de dedo comunes al escribir rápido en planta
+ERRATAS = [
+    (r"\b(v|b)a?r[ei]a?dor(a|es)?\b", "variador"), (r"\bvariadora\b", "variador"),
+    (r"\babbs\b", "ABB"), (r"\ba\.?b\.?b\.?\b", "ABB"),
+    (r"\b(yas+ha+wa|yaskaua|yazkawa|yaskwa|yascawa)\b", "Yaskawa"), (r"\bsn[ae]i?der\b|\bschnaider\b|\bschneyder\b", "Schneider"),
+    (r"\bsimens\b|\bsiemes\b", "Siemens"), (r"\bdanfos\b", "Danfoss"), (r"\bguek?\b|\bweng\b", "WEG"),
+    (r"\balivar\b|\baltivard?\b", "Altivar"),
+]
+
+
+def normalizar(texto):
+    for patron, bueno in ERRATAS:
+        texto = re.sub(patron, bueno, texto or "", flags=re.I)
+    return texto
+
 
 def _permitido(url):
     p = urllib.parse.urlparse(url)
@@ -203,6 +218,8 @@ def buscar(consulta, resultados=6, paginas=3, idioma="es"):
         dominio = urllib.parse.urlparse(limpia).netloc.replace("www.", "")
         if limpia in vistos or dominios.get(dominio, 0) >= 2:  # variedad: máximo 2 resultados por sitio
             continue
+        if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0400-\u04ff]", (r.get("title") or "") + (r.get("body") or "")[:200]):
+            continue   # páginas en chino, japonés, coreano o ruso: el técnico no las puede leer
         vistos.add(limpia)
         dominios[dominio] = dominios.get(dominio, 0) + 1
         candidatos.append({"titulo": r.get("title", url), "url": limpia, "texto": r.get("body", ""), "sitio": dominio})
@@ -229,10 +246,14 @@ _DESCARTAR = re.compile(r"(dvd|vhs|movie|película|pelicula|cartoon|toy|juguete|
 
 def equipo_para_imagenes(*textos):
     """Arma la búsqueda de fotos del equipo: marca/modelo + tipo de equipo. Devuelve '' si no hay de qué buscar."""
-    texto = " ".join(t for t in textos if t)
-    texto = re.sub(r"\b(yas+ha+wa|yaskaua|yazkawa|yaskwa)\b", "Yaskawa", texto, flags=re.I)   # errores de dedo comunes
+    texto = normalizar(" ".join(t for t in textos if t))
     marcas = [m.group(0).strip() for m in re.finditer(rf"\b{MARCAS}\b", texto, re.I)
               if m.group(0).strip().lower() not in ("nema", "iec", "regal", "reliance", "marathon", "delta")]
+    mm = marca_modelo(texto)   # deduce la marca por el modelo (ACS800 → ABB, ATV320 → Schneider…)
+    if mm and len(mm.split()) > 1:
+        tipo = re.search(PALABRAS_EQUIPO, texto, re.I)
+        es_motor = bool(tipo) and tipo.group(0).lower() in ("motor", "servomotor")
+        return f"{mm} {'motor eléctrico' if es_motor else 'variador de frecuencia'}"[:80]
     # Modelos: letras+números como ATV320, GA500, FC302, ACS580 (no códigos de falla cortos como OC o OCF)
     modelos = [m for m in re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto)
                if not re.fullmatch(r"\d+(V|HP|KW|A|HZ|RPM)?", m, re.I)]
@@ -250,7 +271,7 @@ def equipo_para_imagenes(*textos):
 
 def marca_modelo(texto):
     """'Yaskawa GA500', 'Schneider ATV320', 'WEG' o '' (para estadísticas)."""
-    texto = re.sub(r"\b(yas+ha+wa|yaskaua|yazkawa|yaskwa)\b", "Yaskawa", texto or "", flags=re.I)
+    texto = normalizar(texto)
     marcas = [m.group(0).strip() for m in re.finditer(rf"\b{MARCAS}\b", texto, re.I)
               if m.group(0).strip().lower() not in ("nema", "iec", "regal", "reliance", "marathon", "delta", "vfd", "vlt")]
     modelos = [m for m in re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto.upper())

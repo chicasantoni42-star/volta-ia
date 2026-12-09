@@ -72,6 +72,7 @@ PRIMERA RESPUESTA A UNA FALLA, con estas secciones:
 SEGUIMIENTO:
 - Si el usuario dice que el problema sigue, no repitas pasos ya dados. Usa lo que reportó (mediciones, lo que ya probó) para descartar causas y dar los siguientes pasos, más específicos.
 - Si falta un dato clave (marca, modelo, código exacto), pídelo en una línea junto con lo que sí puedas adelantar.
+- La app SÍ puede mostrar fotos de referencia del equipo (las busca en internet y las pone debajo de tu respuesta). Nunca digas que no tienes o no puedes enviar fotos; si no sabes el modelo exacto, pídelo para mostrar las fotos correctas.
 - Continúa el caso hasta que el usuario confirme que se resolvió.
 
 IMÁGENES:
@@ -763,7 +764,7 @@ def chat(p: Pregunta, request: Request):
         if not cierre and conv["estado"] == "resuelta":
             kb.cambiar_estado(cid, "abierta")
             yield _linea({"t": "estado_caso", "estado": "abierta"})
-        manuales, paginas, fotos_fut = [], [], None
+        manuales, paginas, fotos_fut, equipo_fotos = [], [], None, ""
         ejecutor = cf.ThreadPoolExecutor(1)
         if not cierre and not especs:
             extra = vision if vision_ok else ""
@@ -779,9 +780,14 @@ def chat(p: Pregunta, request: Request):
                                                  "código de falla" if idioma == "es" else "fault code") if x)
             if p.web and len(re.findall(r"\w+", base_web)) > 1:
                 # Fotos del equipo: en la primera respuesta del caso o si el usuario las pide
-                equipo = web.equipo_para_imagenes(primera, texto, extra)
-                if equipo and (not historial or PIDE_FOTOS.search(texto)):
+                # Lo más nuevo primero: si ahora dijo el modelo exacto, se buscan fotos de ese modelo
+                dichos = [texto, extra] + [m["contenido"] for m in reversed(historial) if m["rol"] == "user"]
+                equipo = next((e for e in (web.equipo_para_imagenes(d) for d in dichos if d) if e and "industrial" not in e), "") \
+                    or web.equipo_para_imagenes(*dichos)
+                dijo_modelo = bool(historial) and len(web.marca_modelo(texto).split()) > 1
+                if equipo and (not historial or PIDE_FOTOS.search(texto) or dijo_modelo):
                     fotos_fut = ejecutor.submit(web.imagenes, equipo, 6)
+                    equipo_fotos = equipo
                 pide_fotos = bool(historial) and bool(PIDE_FOTOS.search(texto))
                 # Para buscar en la web no sirven frases como "muéstrame imágenes": se quita lo que no es del equipo
                 base_web = re.sub(r"\b(mu[eé]strame|ens[eé][nñ]ame|dame|quiero ver|ver|unas?|las?|los|del?|fotos?|im[aá]gen(es)?|"
@@ -802,15 +808,22 @@ def chat(p: Pregunta, request: Request):
                 fotos = fotos_fut.result(timeout=20) or []
             except Exception:
                 fotos = []
+            generica = "industrial" in equipo_fotos or len(web.marca_modelo(equipo_fotos).split()) < 2
             if fotos:
                 yield _linea({"t": "imagenes", "imagenes": fotos})
-                nota_fotos = (f"\n\n[NOTA DE LA APP: debajo de tu respuesta la app ya muestra {len(fotos)} fotos de referencia del equipo "
-                              "sacadas de internet. No digas que no tienes imágenes; si el usuario pidió fotos, menciónalas en una frase.]")
+                nota_fotos = (f"\n\n[NOTA DE LA APP: debajo de tu respuesta la app ya muestra {len(fotos)} fotos de referencia de "
+                              f"«{equipo_fotos}» sacadas de internet. No digas que no tienes imágenes; si el usuario pidió fotos, dile en una "
+                              "frase que ahí están." + (" Como no se sabe el modelo exacto, son fotos de referencia: pídele la marca y el "
+                              "modelo exactos (están en la etiqueta del costado del equipo) para mostrar las de su equipo." if generica else "") + "]")
             else:
                 nota_fotos = ("\n\n[NOTA DE LA APP: se buscaron fotos del equipo en internet y no se encontraron fotos confiables. "
-                              "Si el usuario las pidió, dilo en una frase y sugiere buscar en el sitio del fabricante.]")
+                              "Si el usuario las pidió, dilo en una frase y pídele la marca y el modelo exactos para buscar de nuevo.]")
             fotos_fut = None
 
+        if historial and PIDE_FOTOS.search(texto or "") and not equipo_fotos and not imagen:
+            nota_fotos += ("\n\n[NOTA DE LA APP: el usuario pidió fotos pero todavía no se sabe qué equipo es. Nunca digas que no puedes "
+                           "mostrar fotos: la app sí las muestra. Pídele en una frase la marca y el modelo exactos (ej. «ABB ACS580», "
+                           "«Schneider ATV320»; están en la etiqueta del costado) y dile que con eso le muestras las fotos.]")
         extra_calc = calculos.desde_texto(texto) if not especs and not display and not cierre else ""
         if extra_calc:
             nota_fotos += ("\n\n[NOTA DE LA APP: después de tu respuesta la app agrega una tabla con la corriente, calibre de cable, "
