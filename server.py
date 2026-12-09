@@ -18,7 +18,7 @@ import uuid
 
 import requests
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 import auth
@@ -945,3 +945,18 @@ def ver_hoja(hid: str, request: Request):
     if not h or (h["cliente"] != cliente_de(request) and not es_admin(request)):
         raise HTTPException(404)
     return HTMLResponse(hojas.render(h))
+
+
+# ---------- Rutas sueltas ----------
+@app.get("/favicon.ico")
+def favicon():
+    return FileResponse(ESTATICOS / "favicon.png", media_type="image/png", headers={"Cache-Control": "max-age=604800"})
+
+
+@app.get("/{ruta:path}")
+def cualquier_ruta(ruta: str):
+    """Un enlace como /equipos/3 o /estadisticas (sin el #) abre la app en esa sección en vez de mostrar 'Not Found'."""
+    if ruta.startswith(("api/", "static/")):
+        raise HTTPException(404)
+    destino = "/#/" + "/".join(p for p in ruta.split("/") if re.fullmatch(r"[\w.-]+", p))[:120] if ruta.strip("/") else "/"
+    return RedirectResponse(destino, status_code=302)
