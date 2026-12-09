@@ -175,26 +175,42 @@ def buscar(consulta, resultados=6, paginas=3, idioma="es"):
     return salida
 
 
+# Palabras que una foto de verdad del equipo suele traer en el título o en la página
+_RELEVANTE = re.compile(r"(variador|drive|vfd|inverter|inversor|convertidor|frequency|frecuencia|motor|servo|arrancador|"
+                        r"starter|ac drive|altivar|atv|powerflex|sinamics|yaskawa|danfoss|abb|siemens|schneider|weg|"
+                        r"delta|mitsubishi|lenze|sew|baldor|hitachi|fuji|omron|toshiba|eaton|invertek|teco|"
+                        r"kw|hp|volt|industrial|electric|eléctric)", re.I)
+_DESCARTAR = re.compile(r"(dvd|vhs|movie|película|pelicula|cartoon|toy|juguete|book|libro|poster|cover|game|anime|"
+                        r"george|curious|disney|netflix|amazon prime|funko)", re.I)
+
+
 def equipo_para_imagenes(*textos):
-    """Saca marca y modelo del texto para buscar fotos del equipo. Devuelve '' si no hay suficiente información."""
+    """Arma la búsqueda de fotos del equipo: marca/modelo + tipo de equipo. Devuelve '' si no hay de qué buscar."""
     texto = " ".join(t for t in textos if t)
-    marcas = [m.group(0) for m in re.finditer(MARCAS, texto, re.I)]
-    modelos = re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto)
+    texto = re.sub(r"\b(yas+ha+wa|yaskaua|yazkawa|yaskwa)\b", "Yaskawa", texto, flags=re.I)   # errores de dedo comunes
+    marcas = [m.group(0).strip() for m in re.finditer(rf"\b{MARCAS}\b", texto, re.I)
+              if m.group(0).strip().lower() not in ("nema", "iec", "regal", "reliance", "marathon", "delta")]
+    # Modelos: letras+números como ATV320, GA500, FC302, ACS580 (no códigos de falla cortos como OC o OCF)
+    modelos = [m for m in re.findall(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{2,18}\b", texto)
+               if not re.fullmatch(r"\d+(V|HP|KW|A|HZ|RPM)?", m, re.I)]
     tipo = re.search(PALABRAS_EQUIPO, texto, re.I)
-    partes = list(dict.fromkeys([m.strip() for m in marcas[:2]] + modelos[:2]))
+    es_motor = bool(tipo) and tipo.group(0).lower() in ("motor", "servomotor")
+    nombre_tipo = {"motor": "motor eléctrico", "servomotor": "servomotor", "arrancador": "arrancador suave"}.get(
+        tipo.group(0).lower() if tipo else "", "variador de frecuencia")
+    partes = list(dict.fromkeys(marcas[:1] + modelos[:1]))
     if not partes:
-        # Sin marca ni modelo: fotos genéricas del tipo de equipo (mejor que no mostrar nada)
         if not tipo:
             return ""
-        genericos = {"variador": "variador de frecuencia industrial", "vfd": "variador de frecuencia industrial",
-                     "drive": "variador de frecuencia industrial", "inversor": "variador de frecuencia industrial",
-                     "convertidor": "variador de frecuencia industrial", "motor": "motor eléctrico trifásico industrial",
-                     "servomotor": "servomotor industrial", "arrancador": "arrancador suave industrial"}
-        return genericos.get(tipo.group(0).lower(), "")
-    if tipo and not any(tipo.group(0).lower() in p.lower() for p in partes):
-        partes.append({"variador": "variador de frecuencia", "vfd": "variador de frecuencia", "drive": "variador de frecuencia",
-                       "inversor": "variador de frecuencia"}.get(tipo.group(0).lower(), tipo.group(0)))
-    return " ".join(partes)[:80]
+        return "motor eléctrico trifásico industrial" if es_motor else f"{nombre_tipo} industrial"
+    return " ".join(partes + [nombre_tipo])[:80]
+
+
+def _es_foto_del_equipo(r, consulta):
+    texto = " ".join(str(r.get(k) or "") for k in ("title", "url", "image"))
+    if _DESCARTAR.search(texto):
+        return False
+    claves = [w for w in re.findall(r"[a-z0-9]{3,}", consulta.lower()) if w not in ("industrial", "frecuencia", "eléctrico")]
+    return bool(_RELEVANTE.search(texto)) or any(w in texto.lower() for w in claves)
 
 
 def imagenes(consulta, n=6):
@@ -206,19 +222,24 @@ def imagenes(consulta, n=6):
         return _cache_img[clave][1]
     try:
         with _ddgs() as d:
-            crudos = list(d.images(consulta, max_results=n * 2, safesearch="moderate") or [])
+            crudos = list(d.images(consulta, max_results=n * 3, safesearch="moderate") or [])
     except Exception as e:
         print(f"[web] búsqueda de imágenes falló ({consulta!r}): {e}", flush=True)
         return []
+    print(f"[web] imágenes para {consulta!r}: {len(crudos)} resultados", flush=True)
     salida, vistas = [], set()
     for r in crudos:
         mini, grande, fuente = r.get("thumbnail") or "", r.get("image") or "", r.get("url") or ""
         if not mini.startswith("https://") or not grande.startswith("http") or grande in vistas:
+            continue
+        if not _es_foto_del_equipo(r, consulta):
             continue
         vistas.add(grande)
         salida.append({"titulo": (r.get("title") or "")[:120], "miniatura": mini, "imagen": grande, "url": fuente,
                        "sitio": urllib.parse.urlparse(fuente).netloc.replace("www.", "")})
         if len(salida) >= n:
             break
+    if len(salida) < 2:   # mejor nada que fotos que no tienen que ver
+        salida = []
     _cache_img[clave] = (time.time(), salida)
     return salida
