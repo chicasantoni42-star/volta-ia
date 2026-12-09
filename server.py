@@ -699,7 +699,7 @@ def chat(p: Pregunta, request: Request):
             yield _linea({"t": "tok", "c": aviso})
         if fotos_fut is not None and not fotos:
             try:
-                fotos = fotos_fut.result(timeout=6) or []
+                fotos = fotos_fut.result(timeout=15) or []
             except Exception:
                 fotos = []
             if fotos:

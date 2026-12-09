@@ -220,13 +220,27 @@ def imagenes(consulta, n=6):
         return []
     if clave in _cache_img and time.time() - _cache_img[clave][0] < 6 * 3600:
         return _cache_img[clave][1]
-    try:
-        with _ddgs() as d:
-            crudos = list(d.images(consulta, max_results=n * 3, safesearch="moderate") or [])
-    except Exception as e:
-        print(f"[web] búsqueda de imágenes falló ({consulta!r}): {e}", flush=True)
-        return []
-    print(f"[web] imágenes para {consulta!r}: {len(crudos)} resultados", flush=True)
+    # Varias búsquedas (español, inglés y solo marca/modelo) y dos buscadores (Bing y DuckDuckGo):
+    # desde servidores en la nube un solo buscador a veces devuelve muy poco.
+    ingles = consulta.replace("variador de frecuencia", "VFD AC drive").replace("motor eléctrico trifásico", "three phase electric motor") \
+                     .replace("motor eléctrico", "electric motor").replace("arrancador suave", "soft starter").replace("industrial", "")
+    solo_equipo = re.sub(r"\b(variador de frecuencia|motor eléctrico|servomotor|arrancador suave|industrial)\b", "", consulta).strip()
+    intentos = list(dict.fromkeys(q.strip() for q in (ingles, consulta, solo_equipo) if len(q.strip()) > 2))
+    crudos = []
+    for q in intentos:
+        for motor in ("bing", "duckduckgo"):
+            try:
+                with _ddgs() as d:
+                    lote = list(d.images(q, max_results=n * 3, safesearch="moderate", backend=motor) or [])
+            except Exception as e:
+                print(f"[web] imágenes {motor} falló ({q!r}): {e}", flush=True)
+                lote = []
+            print(f"[web] imágenes {motor} {q!r}: {len(lote)}", flush=True)
+            crudos += lote
+            if sum(1 for r in crudos if _es_foto_del_equipo(r, consulta)) >= n:
+                break
+        if sum(1 for r in crudos if _es_foto_del_equipo(r, consulta)) >= n:
+            break
     salida, vistas = [], set()
     for r in crudos:
         mini, grande, fuente = r.get("thumbnail") or "", r.get("image") or "", r.get("url") or ""
@@ -239,7 +253,8 @@ def imagenes(consulta, n=6):
                        "sitio": urllib.parse.urlparse(fuente).netloc.replace("www.", "")})
         if len(salida) >= n:
             break
-    if len(salida) < 2:   # mejor nada que fotos que no tienen que ver
-        salida = []
-    _cache_img[clave] = (time.time(), salida)
+    if not salida:
+        print(f"[web] sin fotos útiles para {consulta!r}", flush=True)
+    if salida:   # lo vacío no se guarda: se vuelve a intentar la próxima vez
+        _cache_img[clave] = (time.time(), salida)
     return salida
