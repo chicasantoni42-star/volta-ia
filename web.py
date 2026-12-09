@@ -2,6 +2,7 @@
 Lo que se lee se guarda en la base para responder más rápido la próxima vez."""
 import concurrent.futures as cf
 import io
+import os
 import re
 import time
 import urllib.parse
@@ -92,11 +93,32 @@ def _ddgs():
     return DDGS()
 
 
+def tavily_clave():
+    """Clave de Tavily (buscador hecho para IA, 1000 búsquedas gratis al mes). Sin clave se usa DuckDuckGo/Bing."""
+    return (os.environ.get("TAVILY_API_KEY") or "").strip()
+
+
+def _tavily(consulta, n, imagenes=False):
+    r = requests.post("https://api.tavily.com/search", timeout=15,
+                      headers={"Authorization": f"Bearer {tavily_clave()}"},
+                      json={"query": consulta[:380], "max_results": n, "search_depth": "basic",
+                            "include_images": imagenes, "include_image_descriptions": imagenes})
+    r.raise_for_status()
+    return r.json()
+
+
 def _resultados(consulta, n):
+    if tavily_clave():
+        try:
+            d = _tavily(consulta, n)
+            return [{"title": x.get("title", ""), "href": x.get("url", ""), "body": x.get("content", "")} for x in d.get("results", [])]
+        except Exception as e:
+            print(f"[web] Tavily falló ({consulta!r}): {e}", flush=True)
     try:
         with _ddgs() as d:
             return list(d.text(consulta, max_results=n) or [])
-    except Exception:
+    except Exception as e:
+        print(f"[web] búsqueda falló ({consulta!r}): {e}", flush=True)
         return []
 
 
@@ -176,10 +198,8 @@ def buscar(consulta, resultados=6, paginas=3, idioma="es"):
 
 
 # Palabras que una foto de verdad del equipo suele traer en el título o en la página
-_RELEVANTE = re.compile(r"(variador|drive|vfd|inverter|inversor|convertidor|frequency|frecuencia|motor|servo|arrancador|"
-                        r"starter|ac drive|altivar|atv|powerflex|sinamics|yaskawa|danfoss|abb|siemens|schneider|weg|"
-                        r"delta|mitsubishi|lenze|sew|baldor|hitachi|fuji|omron|toshiba|eaton|invertek|teco|"
-                        r"kw|hp|volt|industrial|electric|eléctric)", re.I)
+_RELEVANTE = re.compile(r"(variador|vfd|inverter|inversor|convertidor de frecuencia|frequency (drive|inverter)|ac drive|"
+                        r"motor|servo|arrancador|soft starter|altivar|powerflex|sinamics|micromaster)", re.I)
 _DESCARTAR = re.compile(r"(dvd|vhs|movie|película|pelicula|cartoon|toy|juguete|book|libro|poster|cover|game|anime|"
                         r"george|curious|disney|netflix|amazon prime|funko)", re.I)
 
@@ -206,11 +226,15 @@ def equipo_para_imagenes(*textos):
 
 
 def _es_foto_del_equipo(r, consulta):
-    texto = " ".join(str(r.get(k) or "") for k in ("title", "url", "image"))
+    texto = " ".join(str(r.get(k) or "") for k in ("title", "url", "image", "description")).lower()
     if _DESCARTAR.search(texto):
         return False
-    claves = [w for w in re.findall(r"[a-z0-9]{3,}", consulta.lower()) if w not in ("industrial", "frecuencia", "eléctrico")]
-    return bool(_RELEVANTE.search(texto)) or any(w in texto.lower() for w in claves)
+    # Si se conoce marca o modelo, la foto tiene que nombrarlos; si no, tiene que ser claramente un equipo
+    claves = [w for w in re.findall(r"[\w-]{3,}", consulta.lower())
+              if w not in ("industrial", "variador", "frecuencia", "motor", "eléctrico", "trifásico", "servomotor", "arrancador", "suave")]
+    if claves:
+        return any(w in texto for w in claves)
+    return bool(_RELEVANTE.search(texto))
 
 
 def imagenes(consulta, n=6):
@@ -227,7 +251,21 @@ def imagenes(consulta, n=6):
     solo_equipo = re.sub(r"\b(variador de frecuencia|motor eléctrico|servomotor|arrancador suave|industrial)\b", "", consulta).strip()
     intentos = list(dict.fromkeys(q.strip() for q in (ingles, consulta, solo_equipo) if len(q.strip()) > 2))
     crudos = []
+    if tavily_clave():
+        try:
+            d = _tavily(ingles, 5, imagenes=True)
+            for im in d.get("images", []):
+                u = im.get("url") if isinstance(im, dict) else im
+                if u and u.startswith("https://"):
+                    crudos.append({"title": (im.get("description") if isinstance(im, dict) else "") or consulta,
+                                   "description": im.get("description", "") if isinstance(im, dict) else "",
+                                   "image": u, "thumbnail": u, "url": u})
+            print(f"[web] imágenes tavily {ingles!r}: {len(crudos)}", flush=True)
+        except Exception as e:
+            print(f"[web] imágenes tavily falló: {e}", flush=True)
     for q in intentos:
+        if sum(1 for r in crudos if _es_foto_del_equipo(r, consulta)) >= n:
+            break
         for motor in ("bing", "duckduckgo"):
             try:
                 with _ddgs() as d:
