@@ -183,7 +183,14 @@ def equipo_para_imagenes(*textos):
     tipo = re.search(PALABRAS_EQUIPO, texto, re.I)
     partes = list(dict.fromkeys([m.strip() for m in marcas[:2]] + modelos[:2]))
     if not partes:
-        return ""
+        # Sin marca ni modelo: fotos genéricas del tipo de equipo (mejor que no mostrar nada)
+        if not tipo:
+            return ""
+        genericos = {"variador": "variador de frecuencia industrial", "vfd": "variador de frecuencia industrial",
+                     "drive": "variador de frecuencia industrial", "inversor": "variador de frecuencia industrial",
+                     "convertidor": "variador de frecuencia industrial", "motor": "motor eléctrico trifásico industrial",
+                     "servomotor": "servomotor industrial", "arrancador": "arrancador suave industrial"}
+        return genericos.get(tipo.group(0).lower(), "")
     if tipo and not any(tipo.group(0).lower() in p.lower() for p in partes):
         partes.append({"variador": "variador de frecuencia", "vfd": "variador de frecuencia", "drive": "variador de frecuencia",
                        "inversor": "variador de frecuencia"}.get(tipo.group(0).lower(), tipo.group(0)))
@@ -200,7 +207,8 @@ def imagenes(consulta, n=6):
     try:
         with _ddgs() as d:
             crudos = list(d.images(consulta, max_results=n * 2, safesearch="moderate") or [])
-    except Exception:
+    except Exception as e:
+        print(f"[web] búsqueda de imágenes falló ({consulta!r}): {e}", flush=True)
         return []
     salida, vistas = [], set()
     for r in crudos:
