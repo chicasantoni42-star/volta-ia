@@ -164,7 +164,7 @@ function aplicarTema() {
   const t = leer("tema", "sistema"), real = t === "sistema" ? (mq.matches ? "oscuro" : "claro") : t;
   document.documentElement.dataset.tema = real; marcar("#temas", t);
   $("#btnTema").innerHTML = ico(real === "oscuro" ? "sol" : "luna");
-  $("meta[name=theme-color]").content = real === "oscuro" ? "#0b0b0c" : "#fafafa";
+  $("meta[name=theme-color]").content = real === "oscuro" ? "#0a111e" : "#f2f4f7";
 }
 function aplicarLetra() { const l = leer("letra", "15"); document.documentElement.style.setProperty("--letra", l + "px"); marcar("#letras", l); }
 function aplicarIdioma() { marcar("#idiomas", idioma()); llenarVoces(); }
@@ -364,31 +364,66 @@ $("#fConfigurar").onsubmit = async e => {
   finally { cargando(btn, false); }
 };
 
-/* Fondo animado del acceso: red neuronal con señales */
-let animAcceso = null;
-function animarAcceso() {
-  const cv = $("#lienzoAcceso"); if (!cv || animAcceso || !cv.offsetParent) return;
+/* ============================================================
+   Osciloscopio: lo que hace un variador, dibujado en vivo.
+   Pulsos PWM (comparación seno-triángulo) y la corriente senoidal que resulta en el motor.
+   ============================================================ */
+const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TRAZO = '<svg class="trazo" viewBox="0 0 48 16" aria-hidden="true"><path d="M0 8 C4 0 8 0 12 8 S20 16 24 8 S32 0 36 8 S44 16 48 8"/></svg>';
+function osciloscopio(cv, o = {}) {
+  if (!cv) return null;
   const cx = cv.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2);
-  let W, H, nodos = [], pulsos = [];
-  const tam = () => { W = cv.width = cv.clientWidth * dpr; H = cv.height = cv.clientHeight * dpr; nodos = Array.from({ length: Math.round(W * H / (14000 * dpr * dpr)) }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .3 * dpr, vy: (Math.random() - .5) * .3 * dpr })); };
-  tam(); addEventListener("resize", tam);
-  const D = 150 * dpr;
-  const paso = () => {
-    if ($("#acceso").hidden) { animAcceso = null; return; }
-    cx.clearRect(0, 0, W, H); cx.lineWidth = dpr;
-    for (let i = 0; i < nodos.length; i++) {
-      const a = nodos[i]; a.x += a.vx; a.y += a.vy; if (a.x < 0 || a.x > W) a.vx *= -1; if (a.y < 0 || a.y > H) a.vy *= -1;
-      for (let j = i + 1; j < nodos.length; j++) { const b = nodos[j], d = Math.hypot(a.x - b.x, a.y - b.y); if (d < D) { cx.strokeStyle = `rgba(120,160,255,${(1 - d / D) * .35})`; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke(); } }
-      cx.fillStyle = "rgba(150,185,255,.8)"; cx.beginPath(); cx.arc(a.x, a.y, 1.6 * dpr, 0, 7); cx.fill();
+  const op = { ciclos: 2.2, portadora: 21, rejilla: true, velocidad: .00035, fases: 1, amp: .32, ...o };
+  let W = 0, H = 0, vivo = true, id = 0;
+  const t0 = performance.now();
+  const tam = () => { const r = cv.getBoundingClientRect(); W = cv.width = Math.max(1, Math.round(r.width * dpr)); H = cv.height = Math.max(1, Math.round(r.height * dpr)); };
+  new ResizeObserver(tam).observe(cv); tam();
+  const color = (n, d) => getComputedStyle(cv).getPropertyValue(n).trim() || d;
+  const dibujar = ahora => {
+    if (!vivo) return;
+    if (cv.isConnected && cv.offsetParent !== null && W > 2 && !document.hidden) {
+      const fase = sinMovimiento ? .6 : (ahora - t0) * op.velocidad;
+      const cPwm = color("--osc-pwm", "rgba(242,169,0,.4)"), cSen = color("--osc-seno", "#8fb0ff"), cRej = color("--osc-rejilla", "rgba(255,255,255,.07)");
+      cx.clearRect(0, 0, W, H);
+      const mid = H / 2, amp = H * op.amp, k = (Math.PI * 2 * op.ciclos) / W;
+      if (op.rejilla) {   // retícula del osciloscopio: 10 × 8 divisiones
+        cx.strokeStyle = cRej; cx.lineWidth = dpr; cx.beginPath();
+        for (let i = 1; i < 10; i++) { const x = Math.round(W * i / 10) + .5; cx.moveTo(x, 0); cx.lineTo(x, H); }
+        for (let j = 1; j < 8; j++) { const y = Math.round(H * j / 8) + .5; cx.moveTo(0, y); cx.lineTo(W, y); }
+        cx.stroke();
+      }
+      // Pulsos PWM de la fase U: alto cuando la referencia senoidal supera la portadora triangular
+      cx.strokeStyle = cPwm; cx.lineWidth = 1.3 * dpr; cx.lineJoin = "miter"; cx.beginPath();
+      let antes = null;
+      for (let x = 0; x <= W; x += dpr) {
+        const ref = Math.sin(x * k - fase * 6) * .9;
+        const u = (x / W * op.ciclos * op.portadora) % 1;
+        const tri = 2 * Math.abs(u * 2 - 1) - 1;
+        const y = mid - (ref > tri ? 1 : -1) * amp * 1.12;
+        if (antes === null) cx.moveTo(x, y);
+        else if (y !== antes) { cx.lineTo(x, antes); cx.lineTo(x, y); }
+        antes = y;
+      }
+      cx.lineTo(W, antes); cx.stroke();
+      // Corriente resultante (la fundamental) en una o tres fases
+      for (let f = op.fases - 1; f >= 0; f--) {
+        cx.strokeStyle = f === 0 ? cSen : color("--osc-seno-2", cSen);
+        cx.globalAlpha = f === 0 ? 1 : .45;
+        cx.lineWidth = (f === 0 ? 2.2 : 1.3) * dpr; cx.beginPath();
+        for (let x = 0; x <= W; x += 2 * dpr) { const y = mid - Math.sin(x * k - fase * 6 - f * 2.0944) * amp; x ? cx.lineTo(x, y) : cx.moveTo(x, y); }
+        cx.stroke();
+      }
+      cx.globalAlpha = 1;
     }
-    if (Math.random() < .08 && nodos.length) { const a = nodos[Math.random() * nodos.length | 0], c = nodos.filter(b => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < D); if (c.length) pulsos.push({ a, b: c[Math.random() * c.length | 0], t: 0, c: Math.random() < .5 ? "#ffc65c" : "#7fb0ff" }); }
-    pulsos = pulsos.filter(p => (p.t += .02) <= 1);
-    cx.shadowBlur = 12 * dpr;
-    for (const p of pulsos) { cx.fillStyle = cx.shadowColor = p.c; cx.beginPath(); cx.arc(p.a.x + (p.b.x - p.a.x) * p.t, p.a.y + (p.b.y - p.a.y) * p.t, 2.4 * dpr, 0, 7); cx.fill(); }
-    cx.shadowBlur = 0;
-    animAcceso = requestAnimationFrame(paso);
+    if (!sinMovimiento) id = requestAnimationFrame(dibujar);
   };
-  animAcceso = requestAnimationFrame(paso);
+  id = requestAnimationFrame(dibujar);
+  if (sinMovimiento) new ResizeObserver(() => requestAnimationFrame(dibujar)).observe(cv);
+  return () => { vivo = false; cancelAnimationFrame(id); };
+}
+let paraAcceso = null, paraHero = null;
+function animarAcceso() {
+  if (!paraAcceso) paraAcceso = osciloscopio($("#lienzoAcceso"), { ciclos: 1.6, portadora: 15, fases: 3, amp: .2 });
 }
 
 /* ============================================================
@@ -478,6 +513,7 @@ function enrutar() {
   }
   $("#tituloVista").textContent = cfg.titulo; $("#subVista").textContent = cfg.sub();
   $$(".nav-item").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  moverIndicador();
   $$("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.body.classList.remove("nav-abierto");
   document.body.classList.toggle("en-chat", v === "diagnostico");
@@ -485,6 +521,18 @@ function enrutar() {
   cfg.cargar(param);
 }
 addEventListener("hashchange", enrutar);
+/* Indicador del menú: se desliza hasta la sección activa */
+function moverIndicador() {
+  const nav = $("#nav"), on = $(".nav-item.on", nav);
+  let ind = $(".indicador-nav", nav);
+  if (!ind) { ind = document.createElement("i"); ind.className = "indicador-nav"; nav.appendChild(ind); }
+  if (!on || !on.offsetParent) { ind.style.opacity = 0; return; }
+  const r = on.getBoundingClientRect(), rn = nav.getBoundingClientRect();
+  ind.style.opacity = 1;
+  ind.style.transform = `translateY(${r.top - rn.top + nav.scrollTop}px)`;
+  ind.style.height = r.height + "px";
+}
+addEventListener("resize", () => moverIndicador());
 $("#btnMenu").onclick = () => document.body.classList.toggle("nav-abierto");
 $("#velo").onclick = () => document.body.classList.remove("nav-abierto");
 $$("#tabbar button").forEach(b => b.onclick = () => { if (b.dataset.v === "mas") document.body.classList.add("nav-abierto"); else location.hash = "#/" + b.dataset.v; });
@@ -525,6 +573,7 @@ function filaCaso(c) {
     <div class="t"><b>${esc(c.titulo)}</b><small>${hace(c.actualizada)}</small></div><span class="insignia ${c.estado}">${c.estado === "resuelta" ? "Resuelto" : "En seguimiento"}</span></button>`;
 }
 async function cargarPanel() {
+  if (!paraHero) paraHero = osciloscopio($(".osc-hero"), { ciclos: 2, portadora: 13, rejilla: false, amp: .3, fases: 3 });
   const h = new Date().getHours();
   $("#saludo").textContent = `${h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches"}, ${yo.nombre.split(" ")[0]}`;
   pintarEstadoSistema();
@@ -1132,7 +1181,7 @@ async function enviar(texto) {
   $(".aviso-caso", col)?.remove();
   const yoMsg = agregar("user", texto, { imagen: img });
   const r = agregar("assistant", "");
-  const pasos = document.createElement("div"); pasos.className = "pasos-ia"; pasos.innerHTML = '<span class="ondas"><i></i><i></i><i></i></span><span>Pensando…</span>';
+  const pasos = document.createElement("div"); pasos.className = "pasos-ia"; pasos.innerHTML = TRAZO + '<span>Pensando…</span>';
   r.burbuja.appendChild(pasos);
   let respuesta = "", buffer = "", preguntarHoja = false;
   try {
@@ -1218,7 +1267,7 @@ function tarjetaHoja({ cerrar = false, mencion = "" } = {}) {
     const datos = {}; $$("[data-k]", t).forEach(x => datos[x.dataset.k] = x.value);
     guardar("hoja_form", JSON.stringify({ tecnico: datos.tecnico, supervisor: datos.supervisor, empresa: datos.empresa, area: datos.area }));
     $$("button, input, select", t).forEach(x => x.disabled = true);
-    const est = $("[data-estado]", t); est.className = "pasos-ia"; est.innerHTML = `<span class="ondas"><i></i><i></i><i></i></span><span>La IA está ${manual ? "" : "eligiendo las normas y "}llenando la hoja con lo que se habló…</span>`;
+    const est = $("[data-estado]", t); est.className = "pasos-ia"; est.innerHTML = `${TRAZO}<span>La IA está ${manual ? "" : "eligiendo las normas y "}llenando la hoja con lo que se habló…</span>`;
     try {
       const res = await json("/api/hojas", "POST", { conversacion_id: actual, normas, datos, idioma: idioma(), cerrar });
       r.m.classList.remove("hoja-pendiente"); r.cuerpo.innerHTML = `<div class="quien">${esc(nombreApp)}</div>`;

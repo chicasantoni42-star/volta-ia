@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Volta IA · Asistente de Variadores y Motores</title>
 <meta name="description" content="Diagnóstico de fallas de variadores de frecuencia y motores industriales con inteligencia artificial.">
-<meta name="theme-color" content="#fafafa">
+<meta name="theme-color" content="#f2f4f7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/app.css">
 <script>try { const t = localStorage.getItem("tema") || "sistema"; document.documentElement.dataset.tema = t === "sistema" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro") : t; } catch (e) {}</script>
 </head>
@@ -34,18 +34,18 @@
 <!-- ============ Acceso: iniciar sesión / primera configuración ============ -->
 <section id="acceso" hidden>
   <div class="acceso-marca">
-    <canvas id="lienzoAcceso"></canvas>
     <div class="logo-fila"><img src="/static/icono-192.png" alt=""><span class="nombre-app">Volta IA</span></div>
     <div>
-      <h1>Diagnóstico inteligente de <span>variadores y motores</span></h1>
-      <p class="lema">Describe la falla, mándale una foto o háblale. La IA busca en los manuales del fabricante y te guía paso a paso hasta resolverla.</p>
+      <h1>Del código de falla a la solución, paso a paso.</h1>
+      <p class="lema">Describe la falla, tómale foto al display o a la placa, o háblale. Volta IA busca en los manuales y en la web y te guía hasta dejar el equipo funcionando.</p>
+      <div class="osc-acceso"><canvas id="lienzoAcceso" aria-hidden="true"></canvas><span>PWM del variador</span><span>Corriente en el motor</span></div>
       <div class="rasgos">
-        <div class="rasgo"><div class="ic" data-i="cpu"></div><div><b>IA local y privada</b><small>Los modelos corren en tu propio servidor, sin pagar la nube.</small></div></div>
-        <div class="rasgo"><div class="ic" data-i="camara"></div><div><b>Lee fotos y placas</b><small>Códigos de falla en pantalla, placas de datos y daños visibles.</small></div></div>
-        <div class="rasgo"><div class="ic" data-i="hoja"></div><div><b>Hojas de mantenimiento</b><small>Con formato ISO 9001, 55001, 14224, OSHA e ISO 45001.</small></div></div>
+        <div class="rasgo"><div class="ic" data-i="camara"></div><div><b>Lee displays y placas</b><small>F185, OCF, oC… y los datos nominales del motor.</small></div></div>
+        <div class="rasgo"><div class="ic" data-i="calculadora"></div><div><b>Calcula el circuito</b><small>Cable, protecciones y parámetros del variador.</small></div></div>
+        <div class="rasgo"><div class="ic" data-i="hoja"></div><div><b>Deja registro</b><small>Hojas de mantenimiento con las normas ISO que aplican.</small></div></div>
       </div>
     </div>
-    <div class="acceso-pie">Proyecto final · Inteligencia Artificial · UTH</div>
+    <div class="acceso-pie"><span class="lectura-osc" aria-hidden="true">60 Hz · 460 V</span>Proyecto final de Inteligencia Artificial, UTH</div>
   </div>
 
   <div class="acceso-form">
@@ -148,6 +148,7 @@
       <section class="vista" id="vInicio" hidden>
         <div class="contenedor">
           <div class="hero">
+            <div class="osc-hero-caja" aria-hidden="true"><canvas class="osc-hero"></canvas></div>
             <svg class="fondo" hidden viewBox="0 0 220 160" aria-hidden="true"><rect x="80" y="18" width="50" height="24" rx="4" fill="none" stroke="#fff" stroke-width="5"/><rect x="40" y="42" width="126" height="84" rx="18" fill="none" stroke="#fff" stroke-width="5"/><path d="M60 52v64M78 52v64M96 52v64M114 52v64M132 52v64M150 52v64" stroke="#fff" stroke-width="4"/><rect x="166" y="72" width="40" height="22" rx="4" fill="none" stroke="#fff" stroke-width="5"/><circle cx="22" cy="84" r="18" fill="none" stroke="#fff" stroke-width="5"/></svg>
             <div><h1 id="saludo">Hola</h1><p id="saludoSub">¿Qué equipo vamos a revisar hoy?</p></div>
             <div class="acciones-hero">
