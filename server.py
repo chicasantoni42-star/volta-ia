@@ -23,7 +23,6 @@ from pydantic import BaseModel
 
 import auth
 import hoja as hojas
-import calculos
 import equipos
 import estadisticas
 import ia
@@ -412,29 +411,9 @@ def panel(request: Request):
     return datos
 
 
-# ---------- Calculadoras ----------
-class PedidoCalculo(BaseModel):
-    potencia: float
-    unidad: str = "hp"
-    voltaje: float = 460
-    fases: int = 3
-    longitud: float = 30
-    caida_max: float = 3
-    fs: float = 1.15
-
-
-@app.post("/api/calcular")
-def calcular(p: PedidoCalculo):
-    try:
-        return calculos.calcular(p.potencia, "kw" if p.unidad == "kw" else "hp", p.voltaje, 1 if p.fases == 1 else 3,
-                                 max(0.0, min(p.longitud, 5000)), max(0.5, min(p.caida_max, 10)), p.fs)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
 # ---------- Inventario de equipos (con QR) ----------
 class DatosEquipo(BaseModel):
-    codigo: str
+    codigo: str = ""
     nombre: str
     tipo: str = "Variador de frecuencia"
     marca: str = ""
@@ -824,11 +803,6 @@ def chat(p: Pregunta, request: Request):
             nota_fotos += ("\n\n[NOTA DE LA APP: el usuario pidió fotos pero todavía no se sabe qué equipo es. Nunca digas que no puedes "
                            "mostrar fotos: la app sí las muestra. Pídele en una frase la marca y el modelo exactos (ej. «ABB ACS580», "
                            "«WEG W22»; están en la etiqueta del variador o en la placa del motor) y dile que con eso le muestras las fotos.]")
-        extra_calc = calculos.desde_texto(texto) if not especs and not display and not cierre else ""
-        if extra_calc:
-            nota_fotos += ("\n\n[NOTA DE LA APP: después de tu respuesta la app agrega una tabla con la corriente, calibre de cable, "
-                           "protecciones y variador calculados con tablas NEC. No repitas esos números ni hagas otros cálculos: "
-                           "explica en pocas líneas cómo usar esos resultados y las precauciones.]")
         mensajes = [{"role": "system", "content": SISTEMA + "\n\n" + IDIOMAS[idioma] + nota_fotos}]
         for m in historial[-12:]:
             mensajes.append({"role": m["rol"], "content": _con_imagen(m["contenido"], m.get("contexto")) if m["rol"] == "user" else m["contenido"]})
@@ -860,9 +834,6 @@ def chat(p: Pregunta, request: Request):
             aviso = f"\n\n⚠️ No pude completar la respuesta: {e}"
             respuesta += aviso
             yield _linea({"t": "tok", "c": aviso})
-        if extra_calc:
-            respuesta += extra_calc
-            yield _linea({"t": "tok", "c": extra_calc})
         placa_previa = next((m.get("contexto") for m in reversed(historial)
                              if m["rol"] == "user" and (m.get("contexto") or "").upper().startswith("TIPO: PLACA")), None)
         if not especs and not imagen and placa_previa and placa.marca_variador(texto)[0]:

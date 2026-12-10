@@ -134,6 +134,8 @@ def calcular(cliente=None):
         ev = sorted(g["eventos"])
         x = np.array(_caracteristicas(ev, ahora + datetime.timedelta(seconds=1)))
         p = float(_sigmoide(x @ w + b))
+        if x[1] == 0:
+            p = min(p, 0.08)   # sin fallas en 90 días: el equipo está bien, sea cual sea el sesgo del modelo
         contrib = x * w
         factores = []
         if x[0]:

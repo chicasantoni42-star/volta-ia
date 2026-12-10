@@ -34,9 +34,9 @@ def iniciar():
 
 def limpiar(datos):
     d = {k: " ".join(str(datos.get(k) or "").split())[:200 if k == "notas" else 80] for k in CAMPOS}
-    d["codigo"] = d["codigo"].upper()
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,23}", d["codigo"]):
-        raise ValueError("El código debe ser corto y sin espacios, por ejemplo M-04 o VFD-12.")
+    d["codigo"] = re.sub(r"\s+", "-", d["codigo"].upper())
+    if d["codigo"] and not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,23}", d["codigo"]):
+        raise ValueError("El código solo puede llevar letras, números y guiones, por ejemplo M-04 o VFD-12.")
     if not d["nombre"]:
         raise ValueError("Ponle un nombre al equipo, por ejemplo «Motor de la banda 2».")
     if d["tipo"] not in TIPOS:
@@ -55,8 +55,23 @@ def obtener(eid):
     return dict(r) if r else None
 
 
+PREFIJOS = {"Variador de frecuencia": "VFD", "Motor eléctrico": "MOT", "Arrancador suave": "ARR", "Servomotor": "SRV", "Otro": "EQ"}
+
+
+def codigo_libre(tipo):
+    """Siguiente código libre para el tipo: VFD-01, VFD-02… (el técnico no tiene que inventarlo)."""
+    pref = PREFIJOS.get(tipo, "EQ")
+    usados = {e["codigo"].upper() for e in listar()}
+    n = 1
+    while f"{pref}-{n:02d}" in usados:
+        n += 1
+    return f"{pref}-{n:02d}"
+
+
 def crear(datos, autor):
     d = limpiar(datos)
+    if not d["codigo"]:
+        d["codigo"] = codigo_libre(d["tipo"])
     with kb.conectar() as c:
         try:
             r = c.execute("insert into equipos (codigo, nombre, tipo, marca, modelo, ubicacion, potencia, serie, notas, creado, creado_por) "
@@ -69,6 +84,8 @@ def crear(datos, autor):
 
 def actualizar(eid, datos):
     d = limpiar(datos)
+    if not d["codigo"]:
+        d["codigo"] = (obtener(eid) or {}).get("codigo") or codigo_libre(d["tipo"])
     with kb.conectar() as c:
         try:
             c.execute("update equipos set " + ", ".join(f"{k} = ?" for k in CAMPOS) + " where id = ?", (*[d[k] for k in CAMPOS], eid))

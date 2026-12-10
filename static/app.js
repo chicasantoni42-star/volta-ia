@@ -177,6 +177,39 @@ function aplicarLetra() { const l = leer("letra", "15"); document.documentElemen
 function aplicarIdioma() { marcar("#idiomas", idioma()); llenarVoces(); }
 $$("#temas button").forEach(b => b.onclick = () => { guardar("tema", b.dataset.v); aplicarTema(); });
 $$("#letras button").forEach(b => b.onclick = () => { guardar("letra", b.dataset.v); aplicarLetra(); });
+/* Personalización: color principal, tablero, esquinas, intro */
+const ACENTOS = [
+  ["Cobalto", "#1e4fd6", "#6f98ff"], ["Turquesa", "#0b7f8f", "#3fd0e0"], ["Verde", "#13804a", "#3ecf8e"],
+  ["Naranja", "#d0530b", "#ff8a4c"], ["Rojo", "#c42b2b", "#ff6b6b"], ["Morado", "#6a3fd0", "#a98bff"], ["Grafito", "#334155", "#a7b4c8"],
+];
+function aplicarAcento(par) {
+  const r = document.documentElement;
+  if (par) { r.style.setProperty("--ac-c", par[0]); r.style.setProperty("--ac-o", par[1]); } else { r.style.removeProperty("--ac-c"); r.style.removeProperty("--ac-o"); }
+}
+function pintarAcentos() {
+  const actual = JSON.parse(leer("acento", "null") || "null")?.[0] || ACENTOS[0][1];
+  $("#acentos").innerHTML = ACENTOS.map(([n, c, o]) => `<button class="muestra${c === actual ? " on" : ""}" data-c="${c}" data-o="${o}" style="--m:${c};--m2:${o}" title="${n}" aria-label="${n}"><i></i><span>${n}</span></button>`).join("");
+  $$("#acentos .muestra").forEach(b => b.onclick = () => {
+    const par = [b.dataset.c, b.dataset.o];
+    const cambiar = () => { guardar("acento", JSON.stringify(par)); aplicarAcento(par); pintarAcentos(); };
+    if (document.startViewTransition && !sinMovimiento) document.startViewTransition(cambiar); else cambiar();
+  });
+}
+pintarAcentos();
+function aplicarDato(clave, valor) { document.documentElement.dataset[clave] = valor; }
+marcar("#tableros", leer("tablero", "oscuro"));
+$$("#tableros button").forEach(b => b.onclick = () => { guardar("tablero", b.dataset.v); aplicarDato("tablero", b.dataset.v); marcar("#tableros", b.dataset.v); });
+marcar("#esquinas", leer("esquinas", "redondas"));
+$$("#esquinas button").forEach(b => b.onclick = () => { guardar("esquinas", b.dataset.v); aplicarDato("esquinas", b.dataset.v); marcar("#esquinas", b.dataset.v); });
+marcar("#intros", leer("intro", "si"));
+$$("#intros button").forEach(b => b.onclick = () => { guardar("intro", b.dataset.v); marcar("#intros", b.dataset.v); });
+$("#verIntro").onclick = () => { try { sessionStorage.removeItem("introVista"); } catch (e) {} if (leer("intro", "si") === "no") guardar("intro", "si"); location.reload(); };
+$("#restablecerAspecto").onclick = () => {
+  ["acento", "tablero", "esquinas", "intro", "movimiento", "letra"].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  aplicarAcento(null); aplicarDato("tablero", "oscuro"); aplicarDato("esquinas", "redondas"); aplicarLetra();
+  pintarAcentos(); marcar("#tableros", "oscuro"); marcar("#esquinas", "redondas"); marcar("#intros", "si"); marcar("#letras", leer("letra", "15"));
+  avisar("Listo: la app volvió a como venía.", "ok");
+};
 marcar("#movimientos", leer("movimiento", "completo"));
 $$("#movimientos button").forEach(b => b.onclick = () => { guardar("movimiento", b.dataset.v); marcar("#movimientos", b.dataset.v); avisar("Listo. Se aplica al recargar la app.", "ok"); setTimeout(() => location.reload(), 900); });
 $$("#idiomas button").forEach(b => b.onclick = () => { guardar("idioma", b.dataset.v); detenerVoz(); aplicarIdioma(); });
@@ -461,6 +494,75 @@ function motorVirtual({ rampa = 4200, nominal = 60, polos = 4, desliz = .028, al
   };
   return m;
 }
+/* ============================================================
+   Intro: rayos, engrane que arranca, título y rampa de 0 a 60 Hz
+   ============================================================ */
+(function intro() {
+  const raiz = document.documentElement, caja = $("#intro");
+  if (!caja || !raiz.classList.contains("con-intro")) { caja?.remove(); return; }
+  if (sinMovimiento) { raiz.classList.remove("con-intro"); caja.remove(); return; }
+  $(".dientes", caja).innerHTML = Array.from({ length: 12 }, (_, i) => `<rect x="54" y="14" width="12" height="16" rx="3" transform="rotate(${i * 30} 60 60)"/>`).join("");
+  const cv = $("#introRayos"), cx = cv.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2);
+  const tam = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  tam(); addEventListener("resize", tam);
+  // Rayo: segmentos con desplazamiento aleatorio (subdivisión del punto medio) y ramas
+  function rayo(x1, y1, x2, y2, grueso, alfa) {
+    let pts = [[x1, y1], [x2, y2]];
+    for (let n = 0, d = Math.hypot(x2 - x1, y2 - y1) / 4; n < 6; n++, d /= 2) {
+      const nuevos = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = [pts[i - 1], pts[i]];
+        nuevos.push([(a[0] + b[0]) / 2 + (Math.random() - .5) * d, (a[1] + b[1]) / 2 + (Math.random() - .5) * d], b);
+      }
+      pts = nuevos;
+    }
+    cx.save(); cx.globalAlpha = alfa; cx.lineCap = "round"; cx.lineJoin = "round";
+    for (const [ancho, color, blur] of [[grueso * 5, "rgba(120,160,255,.25)", 30], [grueso * 2, "rgba(190,210,255,.7)", 12], [grueso, "#fff", 0]]) {
+      cx.shadowColor = "#9db8ff"; cx.shadowBlur = blur * dpr; cx.strokeStyle = color; cx.lineWidth = ancho * dpr;
+      cx.beginPath(); pts.forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.stroke();
+    }
+    cx.restore();
+    if (grueso > 1.2) for (let k = 0; k < 2; k++) {   // ramas
+      const [bx, by] = pts[Math.floor(pts.length * (.3 + Math.random() * .4))];
+      rayo(bx, by, bx + (Math.random() - .5) * cv.width * .25, by + Math.random() * cv.height * .2, grueso * .45, alfa * .8);
+    }
+  }
+  let descargas = 0, vivo = true;
+  function descarga() {
+    if (!vivo) return;
+    const W = cv.width, H = cv.height, cxm = W / 2, cym = H * .38;
+    const lado = descargas % 2 ? 1 : -1;
+    cx.clearRect(0, 0, W, H);
+    rayo(cxm + lado * W * (.25 + Math.random() * .2), 0, cxm + lado * 30 * dpr, cym - 20 * dpr, 2.4, 1);
+    caja.classList.remove("destello"); void caja.offsetWidth; caja.classList.add("destello");
+    descargas++;
+    let a = 1;
+    (function apagar() { if (!vivo) return; a -= .08; cv.style.opacity = Math.max(0, a); if (a > 0) requestAnimationFrame(apagar); else cx.clearRect(0, 0, W, H); })();
+    cv.style.opacity = 1;
+  }
+  [250, 650, 1000].forEach(ms => setTimeout(descarga, ms));
+  setTimeout(() => caja.classList.add("encendido"), 1050);
+  // Rampa 0 → 60 Hz en la onda de abajo
+  const motor = motorVirtual({ rampa: 2300, alCambiar: (f, n, ang, listo) => {
+    $("#introHz").textContent = f.toFixed(1);
+    $("#introEstado").textContent = listo ? "LISTO" : "ARRANCANDO";
+    caja.style.setProperty("--avance", Math.min(1, f / 60));
+    caja.classList.toggle("listo", listo);
+  } });
+  let paraOnda = null;
+  setTimeout(() => { motor.arrancar(); paraOnda = osciloscopio($("#introOnda"), { ciclos: 3, portadora: 15, fases: 3, amp: .28, rejilla: false, frec: () => motor.f, alDibujar: t => motor.paso(t) }); }, 1500);
+  const salir = () => {
+    if (!vivo) return; vivo = false;
+    try { sessionStorage.setItem("introVista", "1"); } catch (e) {}
+    caja.classList.add("salir");
+    setTimeout(() => { paraOnda?.(); caja.remove(); raiz.classList.remove("con-intro"); removeEventListener("resize", tam); }, 750);
+  };
+  setTimeout(salir, 4600);
+  $(".intro-saltar", caja).onclick = salir;
+  caja.addEventListener("click", e => { if (!e.target.closest(".intro-saltar")) salir(); });
+  addEventListener("keydown", function k(e) { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { salir(); removeEventListener("keydown", k); } });
+})();
+
 let paraAcceso = null, paraHero = null, motorHero = null, motorAcceso = null;
 function animarAcceso() {
   if (paraAcceso) { motorAcceso?.arrancar(); return; }
@@ -562,7 +664,6 @@ const VISTAS = {
   hojas: { sec: "#vHojas", titulo: "Hojas de mantenimiento", sub: () => "Órdenes de trabajo generadas", cargar: cargarHojas },
   estadisticas: { sec: "#vEstadisticas", titulo: "Estadísticas", sub: () => "Análisis de fallas y equipos", cargar: cargarEstadisticas },
   equipos: { sec: "#vEquipos", titulo: "Equipos", sub: () => "Inventario con código QR", cargar: cargarEquipos },
-  calculadoras: { sec: "#vCalculadoras", titulo: "Calculadoras", sub: () => "Circuito del motor con tablas NEC", cargar: cargarCalculadoras },
   manuales: { sec: "#vManuales", titulo: "Manuales", sub: () => "Base de conocimiento", cargar: cargarManuales },
   usuarios: { sec: "#vUsuarios", titulo: "Usuarios", sub: () => "Administración de cuentas", cargar: cargarUsuarios, admin: true },
   ajustes: { sec: "#vAjustes", titulo: "Ajustes", sub: () => "Cuenta, apariencia y voz", cargar: cargarAjustes },
@@ -746,101 +847,106 @@ async function cargarEstadisticas() {
    ============================================================ */
 let listaEquipos = [];
 const NIVEL = { alto: "Alto", medio: "Medio", bajo: "Bajo" };
-const pastillaRiesgo = (nivel, pct) => `<span class="riesgo ${nivel}"><i></i>${NIVEL[nivel] || "Bajo"}${pct != null ? ` · ${pct} %` : ""}</span>`;
+// Estado del equipo en palabras simples (la predicción de fallas por debajo)
+const ESTADO_EQ = { alto: ["Revisar pronto", "Ha fallado varias veces hace poco"], medio: ["Vigilar", "Tuvo fallas recientes"], bajo: ["Funcionando bien", "Sin fallas recientes"] };
+const pastillaRiesgo = (nivel, pct) => `<span class="riesgo ${nivel}"><i></i>${(ESTADO_EQ[nivel] || ESTADO_EQ.bajo)[0]}${pct != null ? ` · ${pct} %` : ""}</span>`;
+const icoEquipo = tipo => tipo === "Motor eléctrico" || tipo === "Servomotor" ? "motor" : "cpu";
 async function cargarEquipos(id) {
   const ficha = id && /^\d+$/.test(id);
   $("#equiposLista").hidden = !!ficha; $("#equipoFicha").hidden = !ficha;
   if (ficha) return verEquipo(+id);
   try { listaEquipos = await (await api("/api/equipos")).json(); pintarEquipos(); }
-  catch (e) { if (e.message !== "sesion") avisar("No se pudo cargar el inventario: " + e.message, "error"); }
+  catch (e) { if (e.message !== "sesion") avisar("No se pudieron cargar los equipos: " + e.message, "error"); }
 }
 function pintarEquipos() {
   const q = ($("#buscarEquipos").value || "").toLowerCase();
   const filas = listaEquipos.filter(e => !q || [e.codigo, e.nombre, e.marca, e.modelo, e.ubicacion].join(" ").toLowerCase().includes(q));
-  $("#tablaEquipos").innerHTML = filas.map(e => `<tr data-id="${e.id}" class="clic">
-    <td><div class="persona"><div class="avatar cuadro">${ico(e.tipo === "Motor eléctrico" ? "motor" : "cpu")}</div><div><b>${esc(e.nombre)}</b><small><span class="mono">${esc(e.codigo)}</span> · ${esc(e.tipo)}</small></div></div></td>
-    <td class="ocultar-m">${esc([e.marca, e.modelo].filter(Boolean).join(" ") || "—")}</td>
-    <td class="ocultar-m tenue">${esc(e.ubicacion || "—")}</td>
-    <td>${pastillaRiesgo(e.nivel, e.riesgo)}</td>
-    <td class="ocultar-m tenue">${e.casos}</td></tr>`).join("");
-  $$("#tablaEquipos tr").forEach(tr => tr.onclick = () => location.hash = "#/equipos/" + tr.dataset.id);
+  $(".pasos-eq").hidden = listaEquipos.length > 2;
+  $(".buscar-eq").hidden = listaEquipos.length < 4;
+  $("#tarjetasEquipos").innerHTML = filas.map((e, i) => `<button class="tarjeta-eq ${e.nivel}" data-id="${e.id}" style="animation-delay:${i * 45}ms">
+      <span class="ic-eq">${ico(icoEquipo(e.tipo))}</span>
+      <span class="txt-eq"><b>${esc(e.nombre)}</b><small>${esc([e.marca, e.modelo].filter(Boolean).join(" ") || e.tipo)}${e.ubicacion ? " · " + esc(e.ubicacion) : ""}</small></span>
+      <span class="pie-eq"><span class="mono cod-eq">${esc(e.codigo)}</span><span class="estado-eq"><i></i>${ESTADO_EQ[e.nivel]?.[0] || "Funcionando bien"}</span></span>
+    </button>`).join("");
+  $$("#tarjetasEquipos .tarjeta-eq").forEach(b => b.onclick = () => location.hash = "#/equipos/" + b.dataset.id);
   const vacio = !filas.length;
   $("#vacioEquipos").hidden = !vacio;
-  $("#vacioEquipos").innerHTML = vacio ? `<div class="vacio"><div class="ic">${ico("motor")}</div><b>${listaEquipos.length ? "Nada coincide con la búsqueda" : "Todavía no hay equipos"}</b>${listaEquipos.length ? "" : "Registra tus variadores y motores para imprimir su QR y ver su historial y su riesgo de falla."}</div>` : "";
+  $("#vacioEquipos").innerHTML = vacio ? `<div class="panel"><div class="vacio"><div class="ic">${ico("motor")}</div><b>${listaEquipos.length ? "Ningún equipo coincide" : "Todavía no hay equipos"}</b>${listaEquipos.length ? "Prueba con otra palabra." : "Agrega tu primer variador o motor con el botón «Agregar equipo»."}</div></div>` : "";
 }
 $("#buscarEquipos").oninput = pintarEquipos;
 function formEquipo(e = {}) {
-  const op = ["Variador de frecuencia", "Motor eléctrico", "Arrancador suave", "Servomotor", "Otro"].map(x => `<option${x === (e.tipo || "Variador de frecuencia") ? " selected" : ""}>${x}</option>`).join("");
+  const tipos = [["Variador de frecuencia", "cpu", "Variador"], ["Motor eléctrico", "motor", "Motor"], ["Otro", "info", "Otro"]];
+  const actual = e.tipo && !tipos.some(x => x[0] === e.tipo) ? "Otro" : (e.tipo || "Variador de frecuencia");
   const v = k => esc(e[k] || "");
-  return `<form class="form-ajustes">
-    <div class="fila-2"><label class="campo">Código<input class="entrada mono" name="codigo" required value="${v("codigo")}" placeholder="ej. VFD-01" autocapitalize="characters"></label>
-      <label class="campo">Tipo<select class="entrada" name="tipo">${op}</select></label></div>
-    <label class="campo">Nombre<input class="entrada" name="nombre" required value="${v("nombre")}" placeholder="ej. Variador de la banda transportadora 2"></label>
-    <div class="fila-2"><label class="campo">Marca<input class="entrada" name="marca" value="${v("marca")}" placeholder="Yaskawa"></label><label class="campo">Modelo<input class="entrada" name="modelo" value="${v("modelo")}" placeholder="GA500"></label></div>
-    <div class="fila-2"><label class="campo">Ubicación<input class="entrada" name="ubicacion" value="${v("ubicacion")}" placeholder="Línea 2, tablero T-3"></label><label class="campo">Potencia<input class="entrada" name="potencia" value="${v("potencia")}" placeholder="15 HP / 11 kW"></label></div>
-    <label class="campo">N.º de serie<input class="entrada" name="serie" value="${v("serie")}"></label>
-    <label class="campo">Notas<input class="entrada" name="notas" value="${v("notas")}" placeholder="Carga, horario, observaciones…"></label>
+  return `<form class="form-ajustes form-eq">
+    <div class="campo">¿Qué es?<div class="tipos-eq">${tipos.map(([val, ic, txt]) => `<label><input type="radio" name="tipo" value="${val}"${val === actual ? " checked" : ""}><span>${ico(ic)}${txt}</span></label>`).join("")}</div></div>
+    <label class="campo">Nombre<input class="entrada" name="nombre" required value="${v("nombre")}" placeholder="ej. Variador de la banda 2"></label>
+    <div class="fila-2"><label class="campo">Marca<input class="entrada" name="marca" value="${v("marca")}" placeholder="ej. Yaskawa"></label><label class="campo">Modelo<input class="entrada" name="modelo" value="${v("modelo")}" placeholder="ej. GA500"></label></div>
+    <label class="campo">¿Dónde está? <small class="tenue">(opcional)</small><input class="entrada" name="ubicacion" value="${v("ubicacion")}" placeholder="ej. Línea 2"></label>
+    <details class="mas-datos"><summary>Más datos (opcional)</summary>
+      <div class="fila-2"><label class="campo">Potencia<input class="entrada" name="potencia" value="${v("potencia")}" placeholder="15 HP"></label><label class="campo">N.º de serie<input class="entrada" name="serie" value="${v("serie")}"></label></div>
+      <label class="campo">Código para la etiqueta<input class="entrada mono" name="codigo" value="${v("codigo")}" placeholder="Se pone solo, ej. VFD-01"></label>
+      <label class="campo">Notas<input class="entrada" name="notas" value="${v("notas")}"></label>
+    </details>
     <div class="error-txt"></div></form>`;
 }
 $("#nuevoEquipo").onclick = async () => {
-  const r = await dialogo({ icono: "motor", titulo: "Nuevo equipo", ancho: "600px", html: formEquipo(),
-    botones: [{ txt: "Cancelar", valor: false }, { txt: "Guardar", clase: "primario", valor: true }],
+  const r = await dialogo({ icono: "motor", titulo: "Agregar equipo", ancho: "520px", html: formEquipo(),
+    botones: [{ txt: "Cancelar", valor: false }, { txt: "Agregar", clase: "primario", valor: true }],
     alEnviar: async d => (await json("/api/equipos", "POST", d)).id });
-  if (r) { avisar("Equipo registrado.", "ok"); location.hash = "#/equipos/" + r; }
+  if (r) { avisar("Equipo agregado. Ya puedes imprimir su QR.", "ok"); location.hash = "#/equipos/" + r; }
 };
 async function verEquipo(id) {
   const f = $("#equipoFicha");
   f.innerHTML = `<div class="vacio"><span class="girar"></span></div>`;
   try {
-    const d = await (await api("/api/equipos/" + id)).json(), e = d.equipo, r = d.riesgo;
+    const d = await (await api("/api/equipos/" + id)).json(), e = d.equipo, r = d.riesgo || { nivel: "bajo", riesgo: 0, factores: [] };
+    const [estado, detalle] = ESTADO_EQ[r.nivel] || ESTADO_EQ.bajo;
+    const consejo = { alto: "Conviene revisarlo esta semana.", medio: "Revísalo en el próximo mantenimiento.", bajo: "Sigue con su mantenimiento normal." }[r.nivel] || "";
     const dato = (k, v) => v ? `<div><small>${k}</small><b>${esc(v)}</b></div>` : "";
-    f.innerHTML = `<div class="cab-vista"><div><a class="volver" href="#/equipos">${ico("derecha")}Equipos</a><h1>${esc(e.nombre)}</h1><p><span class="mono">${esc(e.codigo)}</span> · ${esc(e.tipo)}</p></div>
-      <div class="acc-ficha"><button class="btn primario" id="eqDiag">${ico("chat")}Nuevo diagnóstico</button><button class="btn" id="eqEditar">${ico("lapiz")}Editar</button>${yo.rol === "admin" ? `<button class="btn fantasma peligro" id="eqBorrar" title="Borrar">${ico("basura")}</button>` : ""}</div></div>
+    f.innerHTML = `<a class="volver" href="#/equipos">${ico("derecha")}Equipos</a>
+      <div class="cab-eq"><span class="ic-eq grande">${ico(icoEquipo(e.tipo))}</span><div><h1>${esc(e.nombre)}</h1><p>${esc([e.marca, e.modelo].filter(Boolean).join(" ") || e.tipo)}${e.ubicacion ? " · " + esc(e.ubicacion) : ""}</p></div>
+        <div class="acc-ficha"><button class="btn primario" id="eqDiag">${ico("chat")}Reportar una falla</button><button class="btn" id="eqEditar">${ico("lapiz")}Editar</button>${yo.rol === "admin" ? `<button class="btn fantasma peligro" id="eqBorrar" title="Borrar">${ico("basura")}</button>` : ""}</div></div>
       <div class="rejilla-ficha">
         <div style="display:grid;gap:1.2rem;align-content:start">
-          <div class="panel"><div class="panel-cab"><h3>${ico("info")}Datos del equipo</h3></div><div class="panel-cuerpo datos-eq">
-            ${dato("Marca", e.marca)}${dato("Modelo", e.modelo)}${dato("Ubicación", e.ubicacion)}${dato("Potencia", e.potencia)}${dato("N.º de serie", e.serie)}${dato("Notas", e.notas)}
-            ${!e.marca && !e.modelo && !e.ubicacion ? `<p class="tenue-p">Agrega marca, modelo y ubicación con «Editar».</p>` : ""}</div></div>
-          <div class="panel"><div class="panel-cab"><h3>${ico("actividad")}Riesgo de falla · próximos 30 días</h3></div><div class="panel-cuerpo">
-            ${r ? `<div class="medidor ${r.nivel}"><b>${r.riesgo} %</b>${pastillaRiesgo(r.nivel)}</div>
-            <div class="barra-riesgo"><i class="${r.nivel}" style="width:${Math.max(3, r.riesgo)}%"></i></div>
-            <ul class="factores">${r.factores.map(x => `<li>${esc(x)}</li>`).join("")}</ul><p class="rec">${ico("info")}${esc(r.recomendacion)}</p>` : `<p class="tenue-p">Sin datos todavía.</p>`}
-          </div></div>
-          <div class="panel"><div class="panel-cab"><h3>${ico("casos")}Historial de casos</h3><small class="tenue">${d.casos.length}</small></div>
-            <div class="lista-casos">${d.casos.length ? d.casos.map(filaCaso).join("") : `<div class="vacio"><div class="ic">${ico("chat")}</div><b>Sin casos todavía</b>Los diagnósticos que mencionen ${esc(e.codigo)}${e.marca && e.modelo ? ` o ${esc(e.marca + " " + e.modelo)}` : ""} aparecen aquí.</div>`}</div></div>
+          <div class="panel estado-grande ${r.nivel}"><div class="foco"><i></i></div><div><small>¿Cómo está?</small><b>${estado}</b><p>${esc(detalle)}. ${consejo}</p>
+            ${r.casos ? `<p class="tenue-p">${r.casos} falla${r.casos === 1 ? "" : "s"} registrada${r.casos === 1 ? "" : "s"} · probabilidad de fallar el próximo mes: ${r.riesgo} %</p>` : ""}</div></div>
+          <div class="panel"><div class="panel-cab"><h3>${ico("casos")}Fallas de este equipo</h3><small class="tenue">${d.casos.length}</small></div>
+            <div class="lista-casos">${d.casos.length ? d.casos.map(filaCaso).join("") : `<div class="vacio"><div class="ic">${ico("check")}</div><b>Sin fallas registradas</b>Cuando reportes una falla de este equipo aparecerá aquí.</div>`}</div></div>
+          ${[e.potencia, e.serie, e.notas].some(Boolean) ? `<div class="panel"><div class="panel-cab"><h3>${ico("info")}Más datos</h3></div><div class="panel-cuerpo datos-eq">${dato("Potencia", e.potencia)}${dato("N.º de serie", e.serie)}${dato("Notas", e.notas)}</div></div>` : ""}
         </div>
-        <div class="panel etiqueta-qr"><div class="panel-cab"><h3>${ico("qr")}Código QR</h3></div><div class="panel-cuerpo">
-          <img src="/api/equipos/${e.id}/qr.svg" alt="Código QR del equipo ${esc(e.codigo)}" width="220" height="220">
-          <b class="mono">${esc(e.codigo)}</b><small>${esc(e.nombre)}</small>
-          <p class="tenue-p" style="justify-content:center">Escanéalo con el celular para abrir esta ficha.</p>
-          <button class="btn" id="eqImprimir">${ico("imprimir")}Imprimir etiqueta</button></div></div>
+        <div class="panel etiqueta-qr"><div class="panel-cab"><h3>${ico("qr")}Su código QR</h3></div><div class="panel-cuerpo">
+          <img src="/api/equipos/${e.id}/qr.svg" alt="Código QR de ${esc(e.nombre)}" width="220" height="220">
+          <b class="mono">${esc(e.codigo)}</b>
+          <p class="tenue-p" style="justify-content:center;text-align:center">Imprímelo y pégalo en el equipo. Al escanearlo con la cámara del cel se abre esta página.</p>
+          <button class="btn primario" id="eqImprimir">${ico("imprimir")}Imprimir QR</button></div></div>
       </div>`;
     pintarIconos(f);
     $$(".fila-caso", f).forEach(b => b.onclick = () => location.hash = "#/diagnostico/" + b.dataset.id);
     $("#eqDiag").onclick = () => { location.hash = "#/diagnostico/nuevo"; setTimeout(() => { entrada.value = `Equipo ${e.codigo}${e.marca || e.modelo ? ` (${[e.marca, e.modelo].filter(Boolean).join(" ")})` : ""}${e.ubicacion ? `, ${e.ubicacion}` : ""}: `; entrada.focus(); entrada.dispatchEvent(new Event("input")); }, 250); };
     $("#eqEditar").onclick = async () => {
-      const ok = await dialogo({ icono: "lapiz", titulo: "Editar equipo", ancho: "600px", html: formEquipo(e),
+      const ok = await dialogo({ icono: "lapiz", titulo: "Editar equipo", ancho: "520px", html: formEquipo(e),
         botones: [{ txt: "Cancelar", valor: false }, { txt: "Guardar", clase: "primario", valor: true }],
         alEnviar: async x => { await json("/api/equipos/" + e.id, "PATCH", x); return true; } });
       if (ok) { avisar("Equipo actualizado.", "ok"); verEquipo(id); }
     };
     $("#eqBorrar")?.addEventListener("click", async () => {
-      if (!await confirmar("Borrar equipo", `Se borra <b>${esc(e.nombre)}</b> del inventario. Sus casos no se borran.`, "Borrar", true)) return;
+      if (!await confirmar("Borrar equipo", `Se borra <b>${esc(e.nombre)}</b> de la lista. Sus fallas registradas no se borran.`, "Borrar", true)) return;
       await json("/api/equipos/" + e.id, "DELETE"); avisar("Equipo borrado.", "ok"); location.hash = "#/equipos";
     });
     $("#eqImprimir").onclick = () => {
       const w = open("", "_blank");
       if (!w) { avisar("Permite las ventanas emergentes para imprimir.", "aviso-a"); return; }
-      w.document.write(`<!doctype html><title>Etiqueta ${esc(e.codigo)}</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;margin:0;min-height:100vh}
+      w.document.write(`<!doctype html><title>QR ${esc(e.codigo)}</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;margin:0;min-height:100vh}
         .et{border:2px solid #000;border-radius:12px;padding:16px 20px;text-align:center;width:260px}.et img{width:220px;height:220px}.c{font:700 26px ui-monospace,monospace;margin-top:4px}
         .n{font-size:14px;margin-top:2px}.a{font-size:11px;color:#444;margin-top:8px}</style>
         <div class="et"><img src="${location.origin}/api/equipos/${e.id}/qr.svg"><div class="c">${esc(e.codigo)}</div><div class="n">${esc(e.nombre)}</div>
-        <div class="a">${esc(nombreApp)} · Escanea para ver el historial</div></div><script>document.querySelector("img").onload=()=>setTimeout(()=>print(),150)<\/script>`);
+        <div class="a">${esc(nombreApp)} · Escanea para ver sus fallas</div></div><script>document.querySelector("img").onload=()=>setTimeout(()=>print(),150)<\/script>`);
       w.document.close();
     };
   } catch (err) {
     if (err.message === "sesion") return;
-    f.innerHTML = `<div class="panel"><div class="vacio"><div class="ic">${ico("alerta")}</div><b>No se encontró el equipo</b>${esc(err.message)}<br><br><a class="btn" href="#/equipos">Ver inventario</a></div></div>`;
+    f.innerHTML = `<div class="panel"><div class="vacio"><div class="ic">${ico("alerta")}</div><b>No se encontró el equipo</b>${esc(err.message)}<br><br><a class="btn" href="#/equipos">Ver equipos</a></div></div>`;
   }
 }
 async function pintarPrediccion(todas) {
@@ -855,34 +961,6 @@ async function pintarPrediccion(todas) {
       `<details class="pesos"><summary>Qué pesa en el modelo</summary>${d.modelo.pesos.map(p => `<div><span>${esc(p.nombre)}</span><b>${p.peso > 0 ? "+" : ""}${p.peso}</b></div>`).join("")}</details>`;
     $$("#estPrediccion tr.clic").forEach(tr => tr.onclick = () => location.hash = "#/equipos/" + tr.dataset.id);
   } catch (e) { if (e.message !== "sesion") $("#estPrediccion").innerHTML = `<p class="tenue-p">No se pudo calcular la predicción.</p>`; }
-}
-
-/* ============================================================
-   Calculadoras
-   ============================================================ */
-function cargarCalculadoras() { if (!$("#resCalc").innerHTML) calcularMotor(); }
-$("#calcTexto").oninput = e => {
-  const t = e.target.value.replace(",", "."), f = $("#formCalc");
-  const hp = t.match(/(\d+(?:\.\d+)?)\s*(hp|cv)\b/i), kw = t.match(/(\d+(?:\.\d+)?)\s*kw\b/i), v = t.match(/(\d{3})\s*v/i), m = t.match(/(\d+(?:\.\d+)?)\s*(m|metros|mts)\b/i);
-  if (hp || kw) { f.potencia.value = (hp || kw)[1]; f.unidad.value = hp ? "hp" : "kw"; }
-  if (v && [...f.voltaje.options].some(o => o.value === v[1])) f.voltaje.value = v[1];
-  if (m) f.longitud.value = m[1];
-  f.fases.value = /monof/i.test(t) ? "1" : "3";
-};
-$("#calcTexto").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); calcularMotor(); } };
-$("#formCalc").onsubmit = e => { e.preventDefault(); calcularMotor(); };
-async function calcularMotor() {
-  const d = Object.fromEntries(new FormData($("#formCalc")));
-  try {
-    const r = await json("/api/calcular", "POST", { ...d, potencia: +d.potencia, voltaje: +d.voltaje, fases: +d.fases, longitud: +d.longitud, caida_max: +d.caida_max, fs: +d.fs });
-    const destacados = [["Corriente", r.corriente + " A"], ["Cable", r.conductor], ["Interruptor", r.interruptor], ["Variador", r.variador_kw + " kW"]];
-    $("#resCalc").innerHTML = `<div class="panel-cab"><h3>${ico("calculadora")}Resultado · ${r.hp} HP (${r.kw} kW) · ${r.voltaje} V · ${r.fases === 3 ? "trifásico" : "monofásico"}</h3></div>
-      <div class="panel-cuerpo"><div class="destacados">${destacados.map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join("")}</div>
-      <div class="tabla-env"><table class="tabla calc"><thead><tr><th>Dato</th><th>Resultado</th><th class="ocultar-m">Cómo se obtiene</th></tr></thead><tbody>
-      ${r.pasos.map(p => `<tr><td>${esc(p.dato)}</td><td><b>${esc(p.resultado)}</b><small class="solo-m">${esc(p.como)}</small></td><td class="ocultar-m tenue">${esc(p.como)}</td></tr>`).join("")}</tbody></table></div>
-      ${r.caida_pct != null && r.caida_pct > 3 ? `<p class="rec">${ico("alerta")}La caída de tensión pasa del 3 % aun con el calibre más grande de la tabla: revisa la distancia o usa conductores en paralelo.</p>` : ""}
-      <p class="tenue-p" style="margin-top:.8rem">${ico("info")}Verifica con la placa del motor, el manual del variador y la NOM-001-SEDE / NEC. También puedes preguntarlo en el chat: «calibre y breaker para motor de 10 HP a 230 V».</p></div>`;
-  } catch (e) { if (e.message !== "sesion") avisar(e.message, "error"); }
 }
 
 function actualizarCuenta(n) { const c = $("#cuentaAbiertos"); c.hidden = !n; c.textContent = n; }
@@ -1622,3 +1700,9 @@ function cargarAjustes() {
 if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
 arrancar();
+
+/* "Personalizar la app" desde el menú del usuario: abre Ajustes y baja hasta los colores */
+document.addEventListener("click", e => {
+  if (!e.target.closest('[data-ir="personalizar"]')) return;
+  setTimeout(() => { const p = $("#acentos")?.closest(".panel"); p?.scrollIntoView({ behavior: "smooth", block: "start" }); p?.classList.add("resaltar"); setTimeout(() => p?.classList.remove("resaltar"), 1600); }, 350);
+});

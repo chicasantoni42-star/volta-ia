@@ -17,9 +17,35 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/app.css">
-<script>try { const t = localStorage.getItem("tema") || "sistema"; document.documentElement.dataset.tema = t === "sistema" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro") : t; } catch (e) {}</script>
+<script>try {
+  const t = localStorage.getItem("tema") || "sistema", r = document.documentElement;
+  r.dataset.tema = t === "sistema" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro") : t;
+  const ac = JSON.parse(localStorage.getItem("acento") || "null"); if (ac) { r.style.setProperty("--ac-c", ac[0]); r.style.setProperty("--ac-o", ac[1]); }
+  r.dataset.esquinas = localStorage.getItem("esquinas") || "redondas"; r.dataset.tablero = localStorage.getItem("tablero") || "oscuro";
+  if (localStorage.getItem("intro") !== "no" && !sessionStorage.getItem("introVista")) r.classList.add("con-intro");
+} catch (e) {}</script>
 </head>
 <body>
+<!-- Intro: arranque del sistema (se ve una vez por sesión; se puede quitar en Ajustes) -->
+<div id="intro" role="dialog" aria-label="Volta IA arrancando">
+  <canvas id="introRayos" aria-hidden="true"></canvas>
+  <div class="intro-centro">
+    <svg class="intro-logo" viewBox="0 0 120 120" aria-hidden="true">
+      <g class="intro-engrane">
+        <circle cx="60" cy="60" r="36" class="aro"/>
+        <g class="dientes"></g>
+      </g>
+      <circle cx="60" cy="60" r="26" class="nucleo"/>
+      <path class="intro-rayo" d="M65 32 47 64h13l-5 24 20-34H61z"/>
+    </svg>
+    <h1 class="intro-titulo"><span>V</span><span>o</span><span>l</span><span>t</span><span>a</span><span class="esp"> </span><span>I</span><span>A</span></h1>
+    <p class="intro-lema">Diagnóstico inteligente de variadores y motores</p>
+    <div class="intro-medidor"><span class="mono"><b id="introHz">0.0</b> Hz</span><div class="intro-barra"><i></i></div><span class="mono" id="introEstado">ARRANCANDO</span></div>
+  </div>
+  <canvas id="introOnda" aria-hidden="true"></canvas>
+  <button class="intro-saltar" type="button">Saltar intro</button>
+</div>
+
 
 <!-- ============ Pantalla de carga ============ -->
 <div id="carga">
@@ -41,7 +67,7 @@
       <div class="osc-acceso"><canvas id="lienzoAcceso" aria-hidden="true"></canvas><span>PWM del variador</span><span>Corriente en el motor</span></div>
       <div class="rasgos">
         <div class="rasgo"><div class="ic" data-i="camara"></div><div><b>Lee displays y placas</b><small>F185, OCF, oC… y los datos nominales del motor.</small></div></div>
-        <div class="rasgo"><div class="ic" data-i="calculadora"></div><div><b>Calcula el circuito</b><small>Cable, protecciones y parámetros del variador.</small></div></div>
+        <div class="rasgo"><div class="ic" data-i="cpu"></div><div><b>Aprende de cada falla</b><small>Estadísticas y aviso de los equipos con riesgo.</small></div></div>
         <div class="rasgo"><div class="ic" data-i="hoja"></div><div><b>Deja registro</b><small>Hojas de mantenimiento con las normas ISO que aplican.</small></div></div>
       </div>
     </div>
@@ -109,7 +135,6 @@
     <a class="nav-item" href="#/equipos" data-v="equipos"><span data-i="motor"></span>Equipos</a>
     <a class="nav-item" href="#/hojas" data-v="hojas"><span data-i="hoja"></span>Hojas de mantenimiento</a>
     <a class="nav-item" href="#/estadisticas" data-v="estadisticas"><span data-i="actividad"></span>Estadísticas</a>
-    <a class="nav-item" href="#/calculadoras" data-v="calculadoras"><span data-i="calculadora"></span>Calculadoras</a>
     <div class="nav-sec">Base de conocimiento</div>
     <a class="nav-item" href="#/manuales" data-v="manuales"><span data-i="libro"></span>Manuales</a>
     <div class="nav-sec solo-admin">Administración</div>
@@ -136,6 +161,7 @@
         <div class="desplegable" id="menuUsuario" hidden role="menu">
           <div class="cab"><b data-nombre></b><small data-usuario></small></div>
           <a href="#/ajustes"><span data-i="usuario"></span>Mi cuenta</a>
+          <a href="#/ajustes" data-ir="personalizar"><span data-i="sol"></span>Personalizar la app</a>
           <button data-accion="clave"><span data-i="llave"></span>Cambiar contraseña</button>
           <button data-accion="instalar" hidden><span data-i="descargar"></span>Instalar la app</button>
           <button data-accion="salir" class="peligro"><span data-i="salir"></span>Cerrar sesión</button>
@@ -235,35 +261,17 @@
       <!-- EQUIPOS -->
       <section class="vista" id="vEquipos" hidden>
         <div class="contenedor" id="equiposLista">
-          <div class="cab-vista"><div><h1>Equipos</h1><p>Inventario de variadores y motores de la planta. Cada equipo tiene su código QR para pegarlo en el tablero.</p></div><button class="btn primario" id="nuevoEquipo"><span data-i="mas"></span>Nuevo equipo</button></div>
-          <div class="panel">
-            <div class="barra-herr"><div class="con-icono"><span data-i="buscar"></span><input class="entrada" id="buscarEquipos" placeholder="Buscar por código, nombre, marca o ubicación…"></div></div>
-            <div class="tabla-env"><table class="tabla"><thead><tr><th>Equipo</th><th class="ocultar-m">Marca y modelo</th><th class="ocultar-m">Ubicación</th><th>Riesgo de falla</th><th class="ocultar-m">Casos</th></tr></thead><tbody id="tablaEquipos"></tbody></table></div>
-            <div id="vacioEquipos" hidden></div>
-          </div>
+          <div class="cab-vista"><div><h1>Equipos</h1><p>Tus variadores y motores. Cada uno tiene su código QR para pegarlo en el equipo.</p></div><button class="btn primario" id="nuevoEquipo"><span data-i="mas"></span>Agregar equipo</button></div>
+          <ol class="pasos-eq">
+            <li><span data-i="mas"></span><div><b>Agrega el equipo</b><small>Solo el nombre, si es variador o motor, y su marca y modelo.</small></div></li>
+            <li><span data-i="qr"></span><div><b>Imprime su QR</b><small>Pégalo en el equipo o en su tablero.</small></div></li>
+            <li><span data-i="camara"></span><div><b>Escanéalo con el cel</b><small>Ves sus fallas pasadas y abres un diagnóstico de ese equipo.</small></div></li>
+          </ol>
+          <div class="con-icono buscar-eq"><span data-i="buscar"></span><input class="entrada" id="buscarEquipos" placeholder="Buscar equipo…"></div>
+          <div class="tarjetas-eq" id="tarjetasEquipos"></div>
+          <div id="vacioEquipos" hidden></div>
         </div>
         <div class="contenedor" id="equipoFicha" hidden></div>
-      </section>
-
-      <!-- CALCULADORAS -->
-      <section class="vista" id="vCalculadoras" hidden>
-        <div class="contenedor">
-          <div class="cab-vista"><div><h1>Calculadoras</h1><p>Corriente, calibre de cable, protecciones y variador para un motor, con tablas NEC / NOM-001-SEDE.</p></div></div>
-          <div class="rejilla-calc">
-            <form class="panel panel-cuerpo form-calc" id="formCalc">
-              <label class="campo">Escríbelo como lo dirías<input class="entrada" id="calcTexto" placeholder="ej. motor de 15 HP a 460 V, 40 m de cable"><small>Se llenan solos los campos de abajo.</small></label>
-              <div class="fila-2"><label class="campo">Potencia<input class="entrada" name="potencia" type="number" step="any" min="0.1" value="15" required></label>
-                <label class="campo">Unidad<select class="entrada" name="unidad"><option value="hp">HP</option><option value="kw">kW</option></select></label></div>
-              <div class="fila-2"><label class="campo">Tensión de la red (V)<select class="entrada" name="voltaje"><option>208</option><option>220</option><option>230</option><option>380</option><option>400</option><option>440</option><option selected>460</option><option>480</option><option>575</option><option>115</option><option>127</option></select></label>
-                <label class="campo">Fases<select class="entrada" name="fases"><option value="3">Trifásico</option><option value="1">Monofásico</option></select></label></div>
-              <div class="fila-2"><label class="campo">Largo del cable (m)<input class="entrada" name="longitud" type="number" step="any" min="0" value="30"></label>
-                <label class="campo">Caída máxima (%)<input class="entrada" name="caida_max" type="number" step="0.5" min="0.5" max="10" value="3"></label></div>
-              <label class="campo">Factor de servicio (placa)<select class="entrada" name="fs"><option value="1.15">1.15 o más</option><option value="1.0">1.0</option></select></label>
-              <button class="btn primario" type="submit"><span data-i="calculadora"></span>Calcular</button>
-            </form>
-            <div class="panel" id="resCalc"></div>
-          </div>
-        </div>
       </section>
 
       <!-- ESTADÍSTICAS -->
@@ -372,8 +380,13 @@
             </div>
             <div style="display:grid;gap:1.2rem">
               <div class="panel">
-                <div class="panel-cab"><h3><span data-i="sol"></span>Apariencia</h3></div>
+                <div class="panel-cab"><h3><span data-i="sol"></span>Personaliza tu app</h3><button class="btn fantasma" id="restablecerAspecto" title="Volver a como venía">Restablecer</button></div>
                 <div class="panel-cuerpo">
+                  <div class="fila-ajuste col"><div class="t"><b>Color principal</b><small>Botones, menú y gráficas.</small></div><div class="muestras" id="acentos"></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Tablero del Inicio</b><small>El panel con el motor y el osciloscopio.</small></div><div class="segmento" id="tableros"><button data-v="oscuro">Oscuro</button><button data-v="color">De color</button><button data-v="oculto">Ocultar motor</button></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Esquinas</b></div><div class="segmento" id="esquinas"><button data-v="redondas">Redondeadas</button><button data-v="rectas">Rectas</button></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Intro al abrir</b><small>La animación de arranque, una vez por sesión.</small></div><div class="segmento" id="intros"><button data-v="si">Sí</button><button data-v="no">No</button></div></div>
+                  <div class="fila-ajuste"><div class="t"><b>Ver la intro</b><small>Para mostrarla en la exposición.</small></div><button class="btn" id="verIntro"><span data-i="rayo"></span>Ver ahora</button></div>
                   <div class="fila-ajuste"><div class="t"><b>Tema</b><small>Claro, oscuro o según tu dispositivo.</small></div><div class="segmento" id="temas"><button data-v="claro"><span data-i="sol"></span>Claro</button><button data-v="oscuro"><span data-i="luna"></span>Oscuro</button><button data-v="sistema"><span data-i="monitor"></span>Auto</button></div></div>
                   <div class="fila-ajuste"><div class="t"><b>Animaciones</b><small>El motor del Inicio, transiciones y efectos.</small></div><div class="segmento" id="movimientos"><button data-v="completo"><span data-i="rayo"></span>Completas</button><button data-v="reducido">Reducidas</button></div></div>
                   <div class="fila-ajuste"><div class="t"><b>Tamaño de letra</b></div><div class="segmento" id="letras"><button data-v="14">A−</button><button data-v="15">A</button><button data-v="17">A+</button></div></div>
