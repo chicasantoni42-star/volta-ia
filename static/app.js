@@ -63,7 +63,9 @@ const ICONOS = {
   lapiz: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
   bloquear: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   base: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
-  calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/>',
+  auriculares: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 15a2 2 0 0 1-2 2h-1a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3zM3 15a2 2 0 0 0 2 2h1a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1H3z"/>',
+  brujula: '<circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/>',
+    calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/>',
   qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
   motor: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10h3v4h-3M19 12h2M6 7V5h7v2M6 10v4M9 10v4M12 10v4"/>',
     ondas: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
@@ -613,6 +615,7 @@ function arranqueVisual() {
 function entrarApp(usuario, recienEntrado = false) {
   if (recienEntrado) arranqueVisual();
   setTimeout(animarMenu, recienEntrado ? 900 : 50);
+  setTimeout(() => ofrecerTour(), recienEntrado ? 2600 : 1800);
   yo = usuario; pintarYo(); cargarVoces();
   $("#acceso").hidden = true; $("#app").hidden = false;
   if (!location.hash || location.hash === "#") location.hash = "#/inicio"; else enrutar();
@@ -656,7 +659,7 @@ $("#fPerfil").onsubmit = async e => {
 $("#salirNav").onclick = salir;
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-accion]");
-  if (a) { $("#menuUsuario").hidden = true; ({ salir, clave: () => cambiarClave(), instalar })[a.dataset.accion]?.(); }
+  if (a) { $("#menuUsuario").hidden = true; ({ salir, clave: () => cambiarClave(), instalar, tour: () => iniciarTour() })[a.dataset.accion]?.(); }
   if (!e.target.closest(".menu-usuario")) $("#menuUsuario").hidden = true;
 });
 $("#btnUsuario").onclick = () => { $("#menuUsuario").hidden = !$("#menuUsuario").hidden; };
@@ -1577,10 +1580,11 @@ async function enviar(texto) {
   r.burbuja.classList.remove("cursor"); if (!respuesta) pasos.remove();
   if (respuesta) {
     const final = respuesta; accionesRespuesta(r.cuerpo, () => final);
-    const ps = pasosDe(final); if (ps.length >= 2) invitarGuia(ps, final);
+    const ps = pasosDe(final); if (ps.length >= 2 && !manos) invitarGuia(ps, final);
   }
   ocupado = false; document.body.classList.remove("ia-trabajando"); actualizarEnviar(); cargarCasosLat();
-  if (preguntarHoja) tarjetaHoja({ cerrar: true });
+  if (preguntarHoja && !manos) tarjetaHoja({ cerrar: true });
+  return respuesta;
 }
 
 /* ---------- Hoja de mantenimiento ---------- */
@@ -1899,3 +1903,378 @@ document.addEventListener("click", e => {
   if (!e.target.closest('[data-ir="personalizar"]')) return;
   setTimeout(() => { const p = $("#acentos")?.closest(".panel"); p?.scrollIntoView({ behavior: "smooth", block: "start" }); p?.classList.add("resaltar"); setTimeout(() => p?.classList.remove("resaltar"), 1600); }, 350);
 });
+
+/* ============================================================
+   Tour de la app: el Ing. Volta muestra cada sección
+   ============================================================ */
+const PASOS_TOUR = [
+  { ruta: "inicio", sel: ".hero", titulo: "¡Hola! Soy el Ing. Volta", texto: "Te muestro la app en un minuto. Este es el Inicio: aquí ves cómo van tus casos y empiezas un diagnóstico." },
+  { ruta: "inicio", sel: ".osc-hero-caja", titulo: "Un variador en vivo", texto: "Este motor virtual arranca con una rampa de 0 a 60 Hz. Ves los pulsos PWM y la corriente de las 3 fases, como en un osciloscopio. Tócalo para volver a arrancarlo." },
+  { ruta: "inicio", sel: ".acciones-hero", titulo: "Atajos", texto: "Desde aquí reportas una falla, lees la placa de un motor, el código del display o escuchas el ruido del motor." },
+  { ruta: "diagnostico/nuevo", sel: "#pie .caja", titulo: "Cuéntame la falla", texto: "Escribe la marca, el modelo y qué pasa. Yo busco en los manuales y en internet, y te doy la causa y los pasos." },
+  { ruta: "diagnostico/nuevo", sel: "#btnCamara", titulo: "Foto al equipo", texto: "Tómale foto al display con el código de falla o a la placa del motor. La IA lee lo que dice." },
+  { ruta: "diagnostico/nuevo", sel: "#btnMic", titulo: "Mensaje de voz", texto: "Si no quieres escribir, dímelo hablando." },
+  { ruta: "diagnostico/nuevo", sel: "#btnManos", titulo: "Manos libres", texto: "Para trabajar con guantes: conversamos por voz. Te leo los pasos y tú me dices «siguiente» cuando termines cada uno." },
+  { ruta: "diagnostico/nuevo", sel: "#btnOido", titulo: "Escuchar el motor", texto: "Acerca el celular al motor y analizo su sonido: zumbido eléctrico, ruido de rodamientos o golpeteo." },
+  { ruta: "equipos", sel: "#tarjetasEquipos .tarjeta-eq, #nuevoEquipo", titulo: "Tus equipos", texto: "Registra tus variadores y motores. Cada uno tiene su QR para pegarlo en el tablero y te digo cuáles hay que revisar pronto." },
+  { ruta: "estadisticas", sel: "#estPrediccion", fallback: ".kpis", titulo: "Predicción de fallas", texto: "Con el historial aprendo qué equipos tienen más riesgo de fallar el próximo mes. Es machine learning con tus propios datos." },
+  { ruta: "hojas", sel: "#vHojas .cab-vista", titulo: "Hojas de mantenimiento", texto: "Cuando resuelves un caso, armo la hoja con las normas ISO que aplican, lista para imprimir." },
+  { ruta: "ajustes", sel: "#acentos", titulo: "Hazla tuya", texto: "Cambia el color, el tema y más. ¡Eso es todo! Cuando quieras, empieza un diagnóstico." },
+];
+let tour = null;
+function iniciarTour() {
+  terminarTour();
+  document.body.classList.remove("nav-abierto");
+  const el = document.createElement("div"); el.className = "tour";
+  el.innerHTML = `<div class="tour-foco"></div>
+    <div class="tour-globo" role="dialog" aria-live="polite">${VOLTA_SVG}<div class="tour-txt"><b></b><p></p>
+      <div class="tour-pie"><span class="tour-puntos">${PASOS_TOUR.map(() => "<i></i>").join("")}</span>
+      <button class="btn fantasma" data-t="salir">Salir</button><button class="btn" data-t="atras">${ico("derecha")}</button><button class="btn primario" data-t="sig">Siguiente</button></div></div></div>`;
+  document.body.appendChild(el);
+  tour = { el, i: 0 };
+  $("[data-t=salir]", el).onclick = terminarTour;
+  $("[data-t=atras]", el).onclick = () => pasoTour(tour.i - 1);
+  $("[data-t=sig]", el).onclick = () => pasoTour(tour.i + 1);
+  addEventListener("keydown", teclaTour); addEventListener("resize", ubicarTour);
+  try { localStorage.setItem("tourVisto", "1"); } catch (e) {}
+  pasoTour(0);
+}
+function teclaTour(e) { if (!tour) return; if (e.key === "Escape") terminarTour(); if (e.key === "ArrowRight") pasoTour(tour.i + 1); if (e.key === "ArrowLeft") pasoTour(tour.i - 1); }
+async function pasoTour(n) {
+  if (!tour || n < 0) return;
+  if (n >= PASOS_TOUR.length) { chispas($("[data-t=sig]", tour.el), 22); setTimeout(terminarTour, 500); return; }
+  tour.i = n;
+  const p = PASOS_TOUR[n], el = tour.el;
+  el.classList.add("moviendo");
+  if (!location.hash.startsWith("#/" + p.ruta)) { location.hash = "#/" + p.ruta; await espera(650); }
+  let objetivo = $(p.sel); if (!objetivo || !objetivo.offsetParent) objetivo = p.fallback ? $(p.fallback) : null;
+  tour.objetivo = objetivo && objetivo.offsetParent ? objetivo : null;
+  tour.objetivo?.scrollIntoView({ block: "center", behavior: sinMovimiento ? "auto" : "smooth" });
+  await espera(sinMovimiento ? 0 : 320);
+  if (!tour) return;
+  $(".tour-txt b", el).textContent = p.titulo; $(".tour-txt p", el).textContent = p.texto;
+  $$(".tour-puntos i", el).forEach((d, k) => d.classList.toggle("on", k <= n));
+  $("[data-t=atras]", el).disabled = n === 0;
+  $("[data-t=sig]", el).textContent = n === PASOS_TOUR.length - 1 ? "¡Listo!" : "Siguiente";
+  ubicarTour();
+  el.classList.remove("moviendo");
+  const g = $(".tour-globo", el); g.classList.remove("rebota"); void g.offsetWidth; g.classList.add("rebota");
+}
+function ubicarTour() {
+  if (!tour) return;
+  const foco = $(".tour-foco", tour.el), g = $(".tour-globo", tour.el), o = tour.objetivo;
+  const m = 8, gw = Math.min(400, innerWidth - 24);
+  g.style.width = gw + "px";
+  if (!o) { foco.style.cssText = `left:50%;top:50%;width:0;height:0`; g.style.left = (innerWidth - gw) / 2 + "px"; g.style.top = (innerHeight / 2 - 90) + "px"; return; }
+  const r = o.getBoundingClientRect();
+  foco.style.cssText = `left:${r.left - m}px;top:${r.top - m}px;width:${r.width + 2 * m}px;height:${r.height + 2 * m}px`;
+  const gh = g.offsetHeight || 170;
+  let top = r.bottom + m + 14; if (top + gh > innerHeight - 12) top = Math.max(12, r.top - m - 14 - gh);
+  if (top < 12) top = Math.min(innerHeight - gh - 12, r.top + 20);
+  const left = Math.min(innerWidth - gw - 12, Math.max(12, r.left + r.width / 2 - gw / 2));
+  g.style.left = left + "px"; g.style.top = top + "px";
+}
+function terminarTour() {
+  if (!tour) return;
+  const el = tour.el; tour = null;
+  removeEventListener("keydown", teclaTour); removeEventListener("resize", ubicarTour);
+  el.classList.add("sale"); setTimeout(() => el.remove(), 300);
+}
+// La primera vez que alguien entra, el Ing. Volta se ofrece a mostrarle la app
+function ofrecerTour() {
+  if (leer("tourVisto", "") || $(".invita-tour")) return;
+  const d = document.createElement("div"); d.className = "invita-guia invita-tour";
+  d.innerHTML = `${VOLTA_SVG}<div><b>¿Primera vez aquí?</b><small>Te muestro la app en un minuto</small></div>
+    <button class="btn primario chico">Ver el tour</button><button class="boton-r" title="Ahora no">${ico("x")}</button>`;
+  document.body.appendChild(d);
+  $(".btn", d).onclick = () => { d.remove(); iniciarTour(); };
+  $(".boton-r", d).onclick = () => { try { localStorage.setItem("tourVisto", "1"); } catch (e) {} d.classList.add("sale"); setTimeout(() => d.remove(), 300); };
+}
+
+/* ============================================================
+   Manos libres: conversar por voz y avanzar los pasos hablando
+   ============================================================ */
+let manos = null;
+const COMANDOS = {
+  salir: /^(salir|sal|terminar|termina|adi[oó]s|ya no|detente|para|stop|exit)\b/i,
+  siguiente: /^(siguiente|sigue|listo|ya|hecho|ok|okay|continua|continúa|next|done)\b/i,
+  repite: /^(repite|repetir|otra vez|de nuevo|qu[eé] dijiste|repeat)\b/i,
+  anterior: /^(anterior|atr[aá]s|regresa|back)\b/i,
+  si: /^(s[ií]|s[ií] ya|ya funciona|funciona|resuelto|yes)\b/i,
+  no: /^(no|sigue fallando|todav[ií]a no|no funciona)\b/i,
+};
+function abrirManos() {
+  if (manos) return;
+  if (!location.hash.startsWith("#/diagnostico")) location.hash = "#/diagnostico/" + (actual || "nuevo");
+  const el = document.createElement("div"); el.className = "manos";
+  el.innerHTML = `<div class="manos-caja">${VOLTA_SVG}
+    <div class="anillo"><i></i></div>
+    <b class="manos-estado">Preparando…</b>
+    <p class="manos-dice"></p>
+    <p class="manos-tu"></p>
+    <div class="manos-ayuda">Di: <span>«siguiente»</span> <span>«repite»</span> <span>«anterior»</span> <span>«salir»</span></div>
+    <button class="btn" data-m="hablar">${ico("mic")}Hablar ahora</button>
+    <button class="btn peligro" data-m="salir">${ico("x")}Terminar</button></div>`;
+  document.body.appendChild(el);
+  manos = { el, vivo: true, pasos: [], i: -1, voz: document.createElement("button"), fase: "", sinOir: 0, forzar: null };
+  $("[data-m=salir]", el).onclick = () => cerrarManos();
+  $("[data-m=hablar]", el).onclick = () => { detenerVoz(); manos?.forzar?.(); };
+  requestAnimationFrame(() => el.classList.add("abierta"));
+  cicloManos(true);
+}
+function cerrarManos(msg) {
+  if (!manos) return;
+  const m = manos; manos = null; m.vivo = false;
+  detenerVoz(); m.cortar?.();
+  m.el.classList.remove("abierta"); setTimeout(() => m.el.remove(), 350);
+  if (msg) avisar(msg, "info");
+}
+function faseManos(fase, texto) {
+  if (!manos) return;
+  manos.fase = fase; manos.el.dataset.fase = fase;
+  $(".manos-estado", manos.el).textContent = { escuchando: "Te escucho…", pensando: "Pensando…", hablando: "Hablando…", transcribiendo: "Entendiendo…" }[fase] || texto || "";
+}
+function decirManos(texto) {
+  return new Promise(res => {
+    if (!manos) return res();
+    faseManos("hablando");
+    $(".manos-dice", manos.el).textContent = texto.length > 260 ? texto.slice(0, 260) + "…" : texto;
+    const btn = manos.voz; hablar(textoParaVoz(texto), btn);
+    const t0 = Date.now(), maxMs = 8000 + texto.length * 90;
+    const mira = setInterval(() => {
+      manos?.el.classList.toggle("hablando", btn.classList.contains("on"));
+      if (!manos || (!btn.classList.contains("on") && Date.now() - t0 > 600) || Date.now() - t0 > maxMs) { clearInterval(mira); manos?.el.classList.remove("hablando"); res(); }
+    }, 150);
+    manos.forzar = () => { clearInterval(mira); manos?.el.classList.remove("hablando"); res(); };
+  });
+}
+// Graba hasta que la persona deja de hablar (detección de voz por energía con piso de ruido adaptable)
+async function escucharFrase() {
+  const stream = await obtenerMicrofono(); if (!stream || !manos) { stream?.getTracks().forEach(t => t.stop()); return null; }
+  return new Promise(res => {
+    const ctx = new AC(), fuente = ctx.createMediaStreamSource(stream), nodo = ctx.createScriptProcessor(4096, 1, 1);
+    const trozos = [], tasa = ctx.sampleRate, bloque = 4096 / tasa;
+    let ruido = 0.01, hablo = false, silencio = 0, total = 0, previos = [];
+    const fin = (ok) => {
+      try { fuente.disconnect(); nodo.disconnect(); } catch (e) {}
+      stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {});
+      if (manos) { manos.cortar = null; manos.forzar = null; $(".anillo i", manos.el).style.transform = "scale(1)"; }
+      res(ok && hablo ? aWav(trozos, tasa) : null);
+    };
+    if (manos) { manos.cortar = () => fin(false); manos.forzar = () => fin(true); }
+    nodo.onaudioprocess = ev => {
+      const d = new Float32Array(ev.inputBuffer.getChannelData(0)); total += bloque;
+      let s = 0; for (let i = 0; i < d.length; i += 2) s += d[i] * d[i];
+      const rms = Math.sqrt(s / (d.length / 2));
+      if (manos) $(".anillo i", manos.el).style.transform = `scale(${1 + Math.min(1.2, rms * 14)})`;
+      const umbral = Math.max(0.015, ruido * 3);
+      if (!hablo) {
+        ruido = ruido * 0.95 + rms * 0.05;
+        previos.push(d); if (previos.length > 3) previos.shift();   // guarda el inicio de la frase
+        if (rms > umbral) { hablo = true; trozos.push(...previos); }
+        else if (total > 9) return fin(false);
+      } else {
+        trozos.push(d);
+        silencio = rms < umbral * 0.7 ? silencio + bloque : 0;
+        if (silencio > 1.2 || total > 20) return fin(true);
+      }
+    };
+    fuente.connect(nodo); nodo.connect(ctx.destination);
+  });
+}
+async function oirManos() {
+  if (!manos) return "";
+  faseManos("escuchando"); $(".manos-tu", manos.el).textContent = "";
+  const wav = await escucharFrase();
+  if (!manos) return "";
+  if (!wav) { manos.sinOir++; return ""; }
+  manos.sinOir = 0; faseManos("transcribiendo");
+  const fd = new FormData(); fd.append("audio", wav, "voz.wav"); fd.append("idioma", idioma());
+  try {
+    const t = ((await (await api("/api/transcribir", { method: "POST", body: fd })).json()).texto || "").trim();
+    if (manos) $(".manos-tu", manos.el).textContent = t ? `Tú: «${t}»` : "";
+    return t;
+  } catch (e) { if (e.message !== "sesion") avisar("No pude pasar el audio a texto: " + e.message, "error"); return ""; }
+}
+async function decirPaso() {
+  const m = manos; if (!m) return;
+  if (m.i >= m.pasos.length) return decirManos("Terminaste todos los pasos. ¿Se resolvió la falla? Dime sí o no.");
+  const txt = m.pasos[m.i].replace(/\*\*/g, "");
+  await decirManos(`Paso ${m.i + 1} de ${m.pasos.length}. ${txt}. ${m.i === 0 ? "Cuando termines, di siguiente." : ""}`);
+}
+async function cicloManos(inicio = false) {
+  if (inicio) await decirManos(actual ? "Aquí estoy. Cuéntame qué más pasa con el equipo." : "Hola, soy el Ing. Volta. Cuéntame la falla: marca, modelo y qué está pasando.");
+  while (manos?.vivo) {
+    const dicho = await oirManos();
+    if (!manos) return;
+    if (!dicho) {
+      if (manos.sinOir >= 3) return cerrarManos("Salí de manos libres porque no te escuché.");
+      if (manos.sinOir === 2) await decirManos("¿Sigues ahí? Di algo o di salir.");
+      continue;
+    }
+    const enPasos = manos.pasos.length && manos.i >= 0;
+    if (COMANDOS.salir.test(dicho)) { await decirManos("Listo, salgo de manos libres."); return cerrarManos(); }
+    if (enPasos && manos.i >= manos.pasos.length) {
+      if (COMANDOS.si.test(dicho)) { await decirManos("¡Excelente trabajo! Cierro el caso."); cerrarManos(); if (!$("#btnResuelto").hidden) $("#btnResuelto").click(); return; }
+      if (COMANDOS.no.test(dicho)) { manos.pasos = []; manos.i = -1; await responderManos("Hice todos los pasos y la falla sigue."); continue; }
+    }
+    if (enPasos && COMANDOS.siguiente.test(dicho)) { manos.i++; await decirPaso(); continue; }
+    if (enPasos && COMANDOS.repite.test(dicho)) { await decirPaso(); continue; }
+    if (enPasos && COMANDOS.anterior.test(dicho)) { manos.i = Math.max(0, manos.i - 1); await decirPaso(); continue; }
+    await responderManos(dicho);
+  }
+}
+async function responderManos(texto) {
+  faseManos("pensando"); $(".manos-dice", manos.el).textContent = "";
+  const resp = await enviar(texto);
+  if (!manos) return;
+  if (!resp) { await decirManos("No pude responder. Intenta de nuevo."); return; }
+  const pasos = pasosDe(resp);
+  // Lo que va antes de los pasos (diagnóstico y causas), resumido para escucharlo
+  const antes = resp.split(/\n\s*1[.)]\s/)[0].replace(/\|.*\|/g, "").replace(/\[(M|W|I)\d+\]/g, "");
+  const resumen = textoParaVoz(antes).slice(0, 420);
+  manos.pasos = pasos; manos.i = pasos.length ? 0 : -1;
+  if (pasos.length) { await decirManos(`${resumen} Tengo ${pasos.length} pasos para ti.`); await decirPaso(); }
+  else await decirManos(textoParaVoz(resp).slice(0, 700));
+}
+$("#btnManos").onclick = () => manos ? cerrarManos() : abrirManos();
+
+/* ============================================================
+   Escuchar el motor: espectro de frecuencias del sonido
+   Ayuda orientativa (el micrófono del celular no reemplaza un analizador de vibraciones)
+   ============================================================ */
+let oido = null;
+function abrirOido() {
+  cerrarOido();
+  const el = document.createElement("div"); el.className = "modal abierto oido-modal";
+  el.innerHTML = `<div class="ventana oido"><div class="v-cab"><div class="ic-v">${ico("ondas")}</div><h3>Escuchar el motor</h3><button class="boton-r" data-o="x" style="margin-left:auto">${ico("x")}</button></div>
+    <div class="v-cuerpo">
+      <p class="tenue-p">${ico("info")}Acerca el celular al motor (sin tocar partes en movimiento) y toca <b>Analizar</b>. Grabo 6 segundos.</p>
+      <div class="oido-graf"><canvas class="espectro"></canvas><canvas class="cascada"></canvas><div class="ejes"><span>50 Hz</span><span>200</span><span>1 k</span><span>5 kHz</span><span>12 kHz</span></div></div>
+      <div class="oido-datos"><label class="campo">Velocidad del motor (rpm)<input class="entrada mono" name="rpm" type="number" value="1750" min="300" max="3700"></label>
+        <label class="campo">Red eléctrica<select class="entrada" name="red"><option value="60">60 Hz</option><option value="50">50 Hz</option></select></label></div>
+      <div class="oido-res" hidden></div>
+    </div>
+    <div class="v-pie"><span class="oido-cuenta mono"></span><button class="btn" data-o="enviar" hidden>${ico("chat")}Enviar al diagnóstico</button><button class="btn primario" data-o="analizar">${ico("ondas")}Analizar 6 s</button></div></div>`;
+  document.body.appendChild(el);
+  oido = { el, vivo: true };
+  $("[data-o=x]", el).onclick = cerrarOido;
+  el.addEventListener("click", e => { if (e.target === el) cerrarOido(); });
+  $("[data-o=analizar]", el).onclick = analizarMotor;
+  iniciarEspectro();
+}
+function cerrarOido() {
+  if (!oido) return;
+  const o = oido; oido = null; o.vivo = false; cancelAnimationFrame(o.raf);
+  o.stream?.getTracks().forEach(t => t.stop()); o.ctx?.close().catch(() => {});
+  o.el.classList.remove("abierto"); setTimeout(() => o.el.remove(), 250);
+}
+async function iniciarEspectro() {
+  const stream = await obtenerMicrofono();
+  if (!oido) { stream?.getTracks().forEach(t => t.stop()); return; }
+  if (!stream) { cerrarOido(); return; }
+  const ctx = new AC(); if (ctx.state === "suspended") await ctx.resume();
+  // Sin filtros de voz: se quiere el sonido real del motor
+  const an = ctx.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = .6; an.minDecibels = -110; an.maxDecibels = -20;
+  ctx.createMediaStreamSource(stream).connect(an);
+  Object.assign(oido, { stream, ctx, an, datos: new Float32Array(an.frequencyBinCount), tiempo: new Float32Array(an.fftSize) });
+  const cv = $(".espectro", oido.el), cas = $(".cascada", oido.el), c1 = cv.getContext("2d"), c2 = cas.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2);
+  const tam = () => { for (const c of [cv, cas]) { const r = c.getBoundingClientRect(); c.width = r.width * dpr; c.height = r.height * dpr; } };
+  tam();
+  const fMin = 40, fMax = 12000, binHz = ctx.sampleRate / an.fftSize;
+  const xDe = f => Math.log(f / fMin) / Math.log(fMax / fMin);
+  oido.xDe = xDe; oido.binHz = binHz;
+  const col = getComputedStyle(document.documentElement).getPropertyValue("--primario").trim() || "#1e4fd6";
+  const dibujar = () => {
+    if (!oido?.vivo) return;
+    an.getFloatFrequencyData(oido.datos);
+    const W = cv.width, H = cv.height, d = oido.datos;
+    c1.clearRect(0, 0, W, H);
+    c1.strokeStyle = "rgba(127,140,160,.18)"; c1.lineWidth = 1;
+    for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) { const x = xDe(f) * W; c1.beginPath(); c1.moveTo(x, 0); c1.lineTo(x, H); c1.stroke(); }
+    const grad = c1.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, col); grad.addColorStop(1, "transparent");
+    c1.beginPath(); c1.moveTo(0, H);
+    for (let px = 0; px < W; px += 2 * dpr) {
+      const f = fMin * Math.pow(fMax / fMin, px / W), b = Math.round(f / binHz);
+      const v = Math.max(0, Math.min(1, (d[b] + 110) / 90));
+      c1.lineTo(px, H - v * H * .95);
+    }
+    c1.lineTo(W, H); c1.closePath(); c1.globalAlpha = .35; c1.fillStyle = grad; c1.fill(); c1.globalAlpha = 1;
+    c1.strokeStyle = col; c1.lineWidth = 1.6 * dpr; c1.stroke();
+    // Cascada (espectrograma): cada cuadro baja una línea
+    const Wc = cas.width, Hc = cas.height;
+    c2.drawImage(cas, 0, 0, Wc, Hc - dpr, 0, dpr, Wc, Hc - dpr);
+    for (let px = 0; px < Wc; px += dpr) {
+      const f = fMin * Math.pow(fMax / fMin, px / Wc), b = Math.round(f / binHz), v = Math.max(0, Math.min(1, (d[b] + 105) / 80));
+      c2.fillStyle = `hsl(${220 - v * 190}, 90%, ${8 + v * 55}%)`; c2.fillRect(px, 0, dpr, dpr);
+    }
+    if (oido.grabando) {
+      oido.suma ??= new Float64Array(d.length); oido.cuadros = (oido.cuadros || 0) + 1;
+      for (let i = 0; i < d.length; i++) oido.suma[i] += Math.pow(10, d[i] / 10);
+      an.getFloatTimeDomainData(oido.tiempo);
+      let pico = 0, s = 0; for (const v of oido.tiempo) { pico = Math.max(pico, Math.abs(v)); s += v * v; }
+      const rms = Math.sqrt(s / oido.tiempo.length); oido.crestas = oido.crestas || []; if (rms > 1e-4) oido.crestas.push(pico / rms);
+      oido.rmsMax = Math.max(oido.rmsMax || 0, rms);
+    }
+    oido.raf = requestAnimationFrame(dibujar);
+  };
+  dibujar();
+}
+async function analizarMotor() {
+  if (!oido?.an) return avisar("Espera a que se abra el micrófono.", "aviso-a");
+  const el = oido.el, btn = $("[data-o=analizar]", el);
+  btn.disabled = true; $(".oido-res", el).hidden = true; $("[data-o=enviar]", el).hidden = true;
+  Object.assign(oido, { grabando: true, suma: null, cuadros: 0, crestas: [], rmsMax: 0 });
+  el.classList.add("grabando");
+  for (let s = 6; s > 0; s--) { $(".oido-cuenta", el).textContent = `Escuchando… ${s}`; await espera(1000); if (!oido) return; }
+  oido.grabando = false; el.classList.remove("grabando"); $(".oido-cuenta", el).textContent = ""; btn.disabled = false; btn.innerHTML = ico("ondas") + "Analizar otra vez";
+  const r = diagnosticoSonido(); oido.resultado = r;
+  const res = $(".oido-res", el); res.hidden = false;
+  res.innerHTML = `<div class="nota-oido ${r.nivel}"><b>${r.titulo}</b><small>${r.nivel === "bajo" ? "Sonido muy bajo: acerca más el celular." : "Resultado orientativo, no reemplaza un análisis de vibraciones."}</small></div>
+    <ul class="hallazgos-oido">${r.hallazgos.map(h => `<li class="${h.tipo}"><i></i><div><b>${h.t}</b><small>${h.d}</small></div></li>`).join("")}</ul>
+    ${r.picos.length ? `<p class="tenue-p">Picos principales: ${r.picos.map(p => `<span class="mono">${p.f} Hz</span>`).join(" · ")}</p>` : ""}`;
+  $("[data-o=enviar]", el).hidden = false;
+  $("[data-o=enviar]", el).onclick = () => {
+    const txt = `Analicé el sonido del motor (${$("[name=rpm]", el).value} rpm, red de ${$("[name=red]", el).value} Hz): ${r.hallazgos.map(h => h.t).join("; ")}. Picos en ${r.picos.map(p => p.f + " Hz").join(", ") || "—"}. ¿Qué puede ser y qué reviso?`;
+    cerrarOido(); location.hash = "#/diagnostico/" + (actual || "nuevo");
+    setTimeout(() => { entrada.value = txt; ajustar(); actualizarEnviar(); entrada.focus(); }, 300);
+  };
+}
+function diagnosticoSonido() {
+  const o = oido, n = o.cuadros || 1, binHz = o.binHz, esp = Array.from(o.suma || [], v => v / n);
+  const rpm = +$("[name=rpm]", o.el).value || 1750, red = +$("[name=red]", o.el).value || 60;
+  const db = esp.map(v => 10 * Math.log10(v + 1e-20));
+  const banda = (a, b) => { let s = 0; for (let i = Math.max(1, Math.round(a / binHz)); i <= Math.min(esp.length - 1, Math.round(b / binHz)); i++) s += esp[i]; return s; };
+  const total = banda(40, 12000) || 1e-20;
+  const picoEn = (f, tol = 3) => {   // altura de un pico sobre su vecindario, en dB
+    const i = Math.round(f / binHz), w = Math.max(1, Math.round(tol / binHz));
+    let max = -999; for (let k = i - w; k <= i + w; k++) max = Math.max(max, db[k] ?? -999);
+    let vec = 0, c = 0; for (let k = i - 12 * w; k <= i + 12 * w; k++) if (Math.abs(k - i) > 2 * w && db[k] != null) { vec += db[k]; c++; }
+    return max - vec / Math.max(1, c);
+  };
+  // Picos principales entre 40 Hz y 8 kHz
+  const picos = [];
+  for (let i = Math.round(40 / binHz); i < Math.round(8000 / binHz); i++) {
+    if (db[i] > db[i - 1] && db[i] >= db[i + 1]) { const p = picoEn(i * binHz, binHz * 1.5); if (p > 9) picos.push({ f: Math.round(i * binHz), p }); }
+  }
+  picos.sort((a, b) => b.p - a.p);
+  const fr = rpm / 60, hallazgos = [];
+  const zumbido = Math.max(picoEn(2 * red), picoEn(4 * red) - 3);
+  if (zumbido > 14) hallazgos.push({ tipo: "medio", t: `Zumbido eléctrico fuerte a ${2 * red} Hz`, d: "Es el doble de la frecuencia de la red. Fuerte puede indicar desbalance o falta de fase, tensión alta o laminaciones flojas. Mide las tensiones y corrientes de las 3 fases." });
+  else if (zumbido > 8) hallazgos.push({ tipo: "ok", t: `Zumbido eléctrico normal a ${2 * red} Hz`, d: "Todo motor de inducción tiene un zumbido leve al doble de la frecuencia de la red." });
+  const unoX = Math.max(picoEn(fr, 2), picoEn(2 * fr, 2));
+  if (unoX > 15) hallazgos.push({ tipo: "medio", t: `Tono a la velocidad de giro (${fr.toFixed(0)}–${(2 * fr).toFixed(0)} Hz)`, d: "Puede ser desbalance (1×) o desalineación (2×). El micrófono capta mal estas frecuencias bajas: confírmalo con un medidor de vibraciones." });
+  const altas = banda(2500, 10000) / total, medias = banda(300, 2500) / total;
+  if (altas > .35) hallazgos.push({ tipo: "alto", t: "Mucho ruido agudo (2.5–10 kHz)", d: "Suele venir de rodamientos gastados o sin grasa, o de roce. Revisa temperatura y juego del eje, y la lubricación." });
+  else if (altas > .18) hallazgos.push({ tipo: "medio", t: "Algo de ruido agudo", d: "Vigila los rodamientos: compara con otra medición en unas semanas." });
+  const tonoPwm = picos.find(p => p.f > 1800 && p.f < 8000 && p.p > 18);
+  if (tonoPwm) hallazgos.push({ tipo: "ok", t: `Silbido tonal a ${tonoPwm.f} Hz`, d: "Si el motor va con variador, suele ser la frecuencia de conmutación (portadora PWM). Es normal; si molesta, se puede subir en los parámetros." });
+  const cresta = o.crestas.length ? o.crestas.sort((a, b) => a - b)[Math.floor(o.crestas.length * .9)] : 0;
+  if (cresta > 6) hallazgos.push({ tipo: "alto", t: "Golpes o impactos en el sonido", d: "Hay picos bruscos repetidos: puede ser holgura mecánica, un rodamiento dañado o algo rozando. Detén y revisa con el equipo desenergizado." });
+  const bajo = (o.rmsMax || 0) < 0.004;
+  if (!hallazgos.length && !bajo) hallazgos.push({ tipo: "ok", t: "No escuché nada fuera de lo común", d: medias > .5 ? "El sonido es parejo, sin tonos ni golpes marcados." : "Sin picos raros. Si el motor hace un ruido que te preocupa, graba más cerca de ese punto." });
+  const peor = hallazgos.some(h => h.tipo === "alto") ? "alto" : hallazgos.some(h => h.tipo === "medio") ? "medio" : "ok";
+  return { nivel: bajo ? "bajo" : peor, titulo: bajo ? "No llegó suficiente sonido" : { alto: "Hay algo que revisar", medio: "Vale la pena vigilarlo", ok: "Suena normal" }[peor], hallazgos: bajo ? [] : hallazgos, picos: picos.slice(0, 4) };
+}
+$("#btnOido").onclick = abrirOido;
+$("#heroOido").onclick = abrirOido;

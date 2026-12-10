@@ -162,6 +162,7 @@
           <div class="cab"><b data-nombre></b><small data-usuario></small></div>
           <a href="#/ajustes"><span data-i="usuario"></span>Mi cuenta</a>
           <a href="#/ajustes" data-ir="personalizar"><span data-i="sol"></span>Personalizar la app</a>
+          <button data-accion="tour"><span data-i="brujula"></span>Tour de la app</button>
           <button data-accion="clave"><span data-i="llave"></span>Cambiar contraseña</button>
           <button data-accion="instalar" hidden><span data-i="descargar"></span>Instalar la app</button>
           <button data-accion="salir" class="peligro"><span data-i="salir"></span>Cerrar sesión</button>
@@ -189,6 +190,7 @@
               <a class="btn blanco" href="#/diagnostico/nuevo"><span data-i="mas"></span>Nuevo diagnóstico</a>
               <button class="btn" id="heroPlaca"><span data-i="camara"></span>Leer placa de un motor</button>
               <button class="btn" id="heroDisplay"><span data-i="alerta"></span>Leer código del display</button>
+              <button class="btn" id="heroOido"><span data-i="ondas"></span>Escuchar el motor</button>
             </div>
           </div>
           <div class="kpis">
@@ -246,6 +248,8 @@
                 <button class="boton-r" id="btnCamara" title="Tomar foto con la cámara" data-i="camara"></button>
                 <input type="file" id="camaraImg" accept="image/*" capture="environment" hidden>
                 <button class="boton-r" id="btnMic" title="Mensaje de voz" data-i="mic"></button>
+                <button class="boton-r" id="btnManos" title="Manos libres: conversa por voz" data-i="auriculares"></button>
+                <button class="boton-r" id="btnOido" title="Escuchar el motor" data-i="ondas"></button>
                 <span id="reloj" hidden>0:00</span><span id="nivel" hidden title="Nivel del micrófono"><i></i></span>
                 <button class="chip-web on" id="btnWeb" title="Buscar también en internet"><span data-i="globo"></span><span class="txt">Buscar en la web</span></button>
                 <div class="esp"></div>
@@ -387,6 +391,7 @@
                   <div class="fila-ajuste"><div class="t"><b>Esquinas</b></div><div class="segmento" id="esquinas"><button data-v="redondas">Redondeadas</button><button data-v="rectas">Rectas</button></div></div>
                   <div class="fila-ajuste"><div class="t"><b>Intro al abrir</b><small>La animación de arranque, una vez por sesión.</small></div><div class="segmento" id="intros"><button data-v="si">Sí</button><button data-v="no">No</button></div></div>
                   <div class="fila-ajuste"><div class="t"><b>Ver la intro</b><small>Para mostrarla en la exposición.</small></div><button class="btn" id="verIntro"><span data-i="rayo"></span>Ver ahora</button></div>
+                  <div class="fila-ajuste"><div class="t"><b>Tour de la app</b><small>El Ing. Volta te muestra cada sección.</small></div><button class="btn" data-accion="tour"><span data-i="brujula"></span>Iniciar tour</button></div>
                   <div class="fila-ajuste"><div class="t"><b>Tema</b><small>Claro, oscuro o según tu dispositivo.</small></div><div class="segmento" id="temas"><button data-v="claro"><span data-i="sol"></span>Claro</button><button data-v="oscuro"><span data-i="luna"></span>Oscuro</button><button data-v="sistema"><span data-i="monitor"></span>Auto</button></div></div>
                   <div class="fila-ajuste"><div class="t"><b>Animaciones</b><small>El motor del Inicio, transiciones y efectos.</small></div><div class="segmento" id="movimientos"><button data-v="completo"><span data-i="rayo"></span>Completas</button><button data-v="reducido">Reducidas</button></div></div>
                   <div class="fila-ajuste"><div class="t"><b>Tamaño de letra</b></div><div class="segmento" id="letras"><button data-v="14">A−</button><button data-v="15">A</button><button data-v="17">A+</button></div></div>
