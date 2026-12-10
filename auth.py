@@ -1,6 +1,7 @@
 """Usuarios, contraseñas y sesiones del Asistente (se guardan en la misma base SQLite)."""
 import hashlib
 import hmac
+import re
 import secrets
 import threading
 import time
@@ -39,10 +40,24 @@ ROLES = ("admin", "tecnico")
 _lock = threading.Lock()
 
 
+CORREO = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[a-z]{2,}$", re.I)
+
+
 def iniciar():
     with kb.conectar() as c:
         c.executescript(kb.esquema(ESQUEMA))
-        kb.proteger_tablas(c, ["usuarios", "sesiones"])
+    # Migración: correo electrónico (para entrar y para crear cuenta uno mismo). En su propia transacción,
+    # porque en PostgreSQL un error deja la transacción anulada.
+    try:
+        with kb.conectar() as c:
+            c.execute("select correo from usuarios limit 1")
+    except Exception:
+        with kb.conectar() as c:
+            c.execute("alter table usuarios add column correo text not null default ''")
+    with kb.conectar() as c:
+        c.execute("create unique index if not exists usuarios_correo on usuarios(lower(correo)) where correo <> ''")
+        c.execute("create table if not exists ajustes_app (clave text primary key, valor text not null)")
+        kb.proteger_tablas(c, ["usuarios", "sesiones", "ajustes_app"])
         c.execute("delete from sesiones where expira < ?", (time.time(),))
 
 
@@ -72,7 +87,7 @@ def publico(fila):
     if not fila:
         return None
     d = dict(fila)
-    return {k: d[k] for k in ("id", "usuario", "nombre", "cargo", "rol", "activo", "debe_cambiar", "creado", "ultimo_acceso")}
+    return {k: d.get(k) for k in ("id", "usuario", "correo", "nombre", "cargo", "rol", "activo", "debe_cambiar", "creado", "ultimo_acceso")}
 
 
 def hay_usuarios():
@@ -99,14 +114,66 @@ def crear_usuario(usuario, nombre, clave, rol="tecnico", cargo="", debe_cambiar=
 
 
 def verificar(usuario, clave):
+    """Entra con el nombre de usuario o con el correo."""
     with kb.conectar() as c:
-        u = c.execute("select * from usuarios where lower(usuario) = lower(?)", (usuario.strip(),)).fetchone()
+        u = c.execute("select * from usuarios where lower(usuario) = lower(?) or (correo <> '' and lower(correo) = lower(?))",
+                      (usuario.strip(), usuario.strip())).fetchone()
     if not u:
         _hash(clave, "00" * 16)  # mismo tiempo de respuesta exista o no el usuario
         return None
     if not hmac.compare_digest(_hash(clave, u["sal"]), u["hash"]):
         return None
     return u
+
+
+def validar_correo(correo):
+    return None if CORREO.match(correo or "") else "Escribe un correo válido, por ejemplo nombre@gmail.com."
+
+
+def registro_abierto():
+    with kb.conectar() as c:
+        f = c.execute("select valor from ajustes_app where clave = 'registro'").fetchone()
+    return (f[0] if f else "1") == "1"
+
+
+def poner_registro(abierto):
+    with kb.conectar() as c:
+        c.execute("delete from ajustes_app where clave = 'registro'")
+        c.execute("insert into ajustes_app (clave, valor) values ('registro', ?)", ("1" if abierto else "0",))
+
+
+def registrar(nombre, correo, clave, cargo=""):
+    """Cuenta nueva de técnico creada por la misma persona. El nombre de usuario sale del correo."""
+    correo = (correo or "").strip().lower()
+    if e := validar_correo(correo):
+        raise ValueError(e)
+    base = re.sub(r"[^a-z0-9._-]", "", correo.split("@")[0].lower())[:28] or "tecnico"
+    base = base if len(base) >= 3 else base + "123"
+    with kb.conectar() as c:
+        if c.execute("select 1 from usuarios where lower(correo) = ?", (correo,)).fetchone():
+            raise ValueError("Ya hay una cuenta con ese correo. Inicia sesión.")
+        usados = {r[0].lower() for r in c.execute("select usuario from usuarios where lower(usuario) like ?", (base + "%",))}
+    usuario, n = base, 2
+    while usuario.lower() in usados:
+        usuario, n = f"{base}{n}", n + 1
+    uid = crear_usuario(usuario, nombre, clave, rol="tecnico", cargo=cargo)
+    with kb.conectar() as c:
+        c.execute("update usuarios set correo = ? where id = ?", (correo, uid))
+    return uid
+
+
+_registros = {}
+
+
+def registro_permitido(ip):
+    """Máximo 5 cuentas nuevas por hora desde la misma conexión (evita que llenen la base)."""
+    ahora = time.time()
+    lista = [t for t in _registros.get(ip, []) if ahora - t < 3600]
+    _registros[ip] = lista
+    if len(lista) >= 5:
+        return False
+    lista.append(ahora)
+    return True
 
 
 def crear_sesion(usuario_id, recordar, agente=""):
@@ -164,7 +231,11 @@ def admins_activos(excepto=None):
 
 
 def actualizar(usuario_id, **campos):
-    permitidos = {k: v for k, v in campos.items() if k in ("nombre", "cargo", "rol", "activo") and v is not None}
+    permitidos = {k: v for k, v in campos.items() if k in ("nombre", "cargo", "rol", "activo", "correo") and v is not None}
+    if "correo" in permitidos:
+        permitidos["correo"] = str(permitidos["correo"]).strip().lower()
+        if permitidos["correo"] and (e := validar_correo(permitidos["correo"])):
+            raise ValueError(e)
     if "nombre" in permitidos:
         permitidos["nombre"] = " ".join(str(permitidos["nombre"]).split())[:60]
         if not permitidos["nombre"]:
@@ -177,8 +248,11 @@ def actualizar(usuario_id, **campos):
         permitidos["activo"] = 1 if permitidos["activo"] else 0
     if not permitidos:
         return
-    with _lock, kb.conectar() as c:
-        c.execute(f"update usuarios set {', '.join(k + ' = ?' for k in permitidos)} where id = ?", (*permitidos.values(), usuario_id))
+    try:
+        with _lock, kb.conectar() as c:
+            c.execute(f"update usuarios set {', '.join(k + ' = ?' for k in permitidos)} where id = ?", (*permitidos.values(), usuario_id))
+    except kb.ERRORES_INTEGRIDAD:
+        raise ValueError("Ese correo ya lo usa otra cuenta.")
     if permitidos.get("activo") == 0:
         cerrar_sesiones_de(usuario_id)
 

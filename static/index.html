@@ -80,10 +80,10 @@
 
       <div id="formEntrar">
         <h2>Iniciar sesión</h2>
-        <p>Entra con tu usuario para continuar.</p>
+        <p>Entra con tu correo o tu usuario.</p>
         <form id="fEntrar" autocomplete="on">
-          <label class="campo">Usuario
-            <div class="con-icono"><span data-i="usuario"></span><input class="entrada" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          <label class="campo">Correo o usuario
+            <div class="con-icono"><span data-i="usuario"></span><input class="entrada" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="tucorreo@gmail.com"></div>
           </label>
           <label class="campo">Contraseña
             <div class="con-icono"><span data-i="candado"></span><input class="entrada" name="clave" type="password" autocomplete="current-password" required><button type="button" class="ver-clave" aria-label="Mostrar contraseña" data-i="ojo"></button></div>
@@ -92,8 +92,28 @@
           <div class="error-txt" id="errEntrar"></div>
           <button class="btn primario bloque" style="padding:.8rem">Entrar</button>
         </form>
+        <div class="otra-opcion" id="irRegistro"><span>¿Es tu primera vez?</span><button type="button" class="btn bloque" data-ir="registro"><span data-i="mas"></span>Crear una cuenta</button></div>
         <div class="nota-acceso">¿Olvidaste tu contraseña? Pídele al administrador que te la restablezca.</div>
         <ul class="rasgos-mini"><li><span data-i="cpu"></span>Diagnóstico con IA</li><li><span data-i="camara"></span>Lee fotos y placas</li><li><span data-i="hoja"></span>Hojas de mantenimiento ISO</li></ul>
+      </div>
+
+      <div id="formRegistro" hidden>
+        <h2>Crea tu cuenta</h2>
+        <p>Gratis y en un minuto. Tus casos y hojas son solo tuyos.</p>
+        <form id="fRegistro" autocomplete="on">
+          <label class="campo">Nombre completo<input class="entrada" name="nombre" required autocomplete="name" placeholder="ej. Kennet Flores"></label>
+          <label class="campo">Correo
+            <div class="con-icono"><span data-i="correo"></span><input class="entrada" name="correo" type="email" required autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="tucorreo@gmail.com"></div>
+          </label>
+          <label class="campo">Contraseña
+            <div class="con-icono"><span data-i="candado"></span><input class="entrada" name="clave" type="password" required autocomplete="new-password" placeholder="Mínimo 8, con letras y números"><button type="button" class="ver-clave" aria-label="Mostrar contraseña" data-i="ojo"></button></div>
+            <div class="fuerza"><i></i></div>
+          </label>
+          <label class="campo"><span>Cargo <small>(opcional)</small></span><input class="entrada" name="cargo" placeholder="Técnico de mantenimiento"></label>
+          <div class="error-txt" id="errRegistro"></div>
+          <button class="btn primario bloque" style="padding:.8rem">Crear cuenta y entrar</button>
+        </form>
+        <div class="otra-opcion"><span>¿Ya tienes cuenta?</span><button type="button" class="btn bloque" data-ir="entrar">Iniciar sesión</button></div>
       </div>
 
       <div id="formConfigurar" hidden>
@@ -354,6 +374,8 @@
       <section class="vista" id="vUsuarios" hidden>
         <div class="contenedor">
           <div class="cab-vista"><div><h1>Usuarios</h1><p>Cuentas del equipo de mantenimiento. Los técnicos solo ven sus propios casos y hojas.</p></div><button class="btn primario" id="nuevoUsuario"><span data-i="mas"></span>Nuevo usuario</button></div>
+          <div class="panel registro-panel"><div class="panel-cuerpo fila-ajuste"><div class="t"><b>Registro abierto</b><small>Cualquier persona con el enlace puede crear su cuenta de técnico con su correo.</small></div>
+            <div class="segmento" id="registroAbierto"><button data-v="1">Abierto</button><button data-v="0">Cerrado</button></div></div></div>
           <div class="panel"><div class="tabla-env"><table class="tabla"><thead><tr><th>Persona</th><th>Rol</th><th class="ocultar-m">Estado</th><th class="ocultar-m">Casos</th><th class="ocultar-m">Último acceso</th><th></th></tr></thead><tbody id="tablaUsuarios"></tbody></table></div></div>
         </div>
       </section>
@@ -370,6 +392,7 @@
                   <div class="perfil-cab"><div class="avatar g" data-avatar></div><div><b data-nombre></b><small data-usuario></small></div></div>
                   <form class="form-ajustes" id="fPerfil">
                     <div class="fila-2"><label class="campo">Nombre<input class="entrada" name="nombre" required></label><label class="campo">Cargo<input class="entrada" name="cargo"></label></div>
+                    <label class="campo">Correo <small class="tenue">(para entrar con él)</small><input class="entrada" name="correo" type="email" autocomplete="email" placeholder="tucorreo@gmail.com"></label>
                     <div><button class="btn primario">Guardar cambios</button></div>
                   </form>
                 </div>

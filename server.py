@@ -140,7 +140,7 @@ def analizar_imagen(imagen_b64, texto, tipo="image/jpeg"):
 
 # ---------- Seguridad: sesiones de usuario ----------
 COOKIE = "volta_sesion"
-PUBLICAS = {"/api/salud", "/api/estado", "/api/auth/estado", "/api/auth/entrar", "/api/auth/configurar"}
+PUBLICAS = {"/api/salud", "/api/estado", "/api/auth/estado", "/api/auth/entrar", "/api/auth/configurar", "/api/auth/registro"}
 ESTATICOS = RAIZ / "static"
 
 
@@ -241,7 +241,8 @@ _config_lock = threading.Lock()
 
 @app.get("/api/auth/estado")
 def auth_estado(request: Request):
-    return {"configurado": auth.hay_usuarios(), "usuario": yo(request), "app": CONFIG.get("nombre_app") or "Volta IA"}
+    return {"configurado": auth.hay_usuarios(), "usuario": yo(request), "app": CONFIG.get("nombre_app") or "Volta IA",
+            "registro": auth.registro_abierto()}
 
 
 @app.post("/api/auth/configurar")
@@ -279,6 +280,43 @@ def auth_entrar(datos: Entrar, request: Request):
     return resp
 
 
+class Registro(BaseModel):
+    nombre: str
+    correo: str
+    clave: str
+    cargo: str = ""
+
+
+@app.post("/api/auth/registro")
+def auth_registro(datos: Registro, request: Request):
+    """Cualquier persona crea su cuenta de técnico con su correo (si el administrador lo permite)."""
+    if not auth.hay_usuarios():
+        raise HTTPException(409, "Primero hay que configurar la app con la cuenta de administrador.")
+    if not auth.registro_abierto():
+        raise HTTPException(403, "El administrador cerró el registro. Pídele que te cree una cuenta.")
+    if not auth.registro_permitido(_ip(request)):
+        raise HTTPException(429, "Se crearon muchas cuentas desde esta conexión. Intenta en una hora.")
+    try:
+        uid = auth.registrar(datos.nombre, datos.correo, datos.clave, datos.cargo)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    token = auth.crear_sesion(uid, True, request.headers.get("user-agent", ""))
+    resp = JSONResponse({"usuario": auth.obtener(uid)})
+    _poner_cookie(resp, request, token, True)
+    return resp
+
+
+class Registro_abierto(BaseModel):
+    abierto: bool
+
+
+@app.post("/api/usuarios/registro")
+def cambiar_registro(datos: Registro_abierto, request: Request):
+    exigir_admin(request)
+    auth.poner_registro(datos.abierto)
+    return {"registro": datos.abierto}
+
+
 @app.post("/api/auth/salir")
 def auth_salir(request: Request):
     auth.cerrar_sesion(request.cookies.get(COOKIE))
@@ -310,12 +348,13 @@ def auth_clave(datos: CambioClave, request: Request):
 class Perfil(BaseModel):
     nombre: str | None = None
     cargo: str | None = None
+    correo: str | None = None
 
 
 @app.patch("/api/auth/perfil")
 def auth_perfil(datos: Perfil, request: Request):
     try:
-        auth.actualizar(yo(request)["id"], nombre=datos.nombre, cargo=datos.cargo)
+        auth.actualizar(yo(request)["id"], nombre=datos.nombre, cargo=datos.cargo, correo=datos.correo)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"usuario": auth.obtener(yo(request)["id"])}

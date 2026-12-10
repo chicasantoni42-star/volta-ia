@@ -1359,3 +1359,15 @@ body.nav-abierto #nav .nav-item:nth-child(6) { animation-delay: .2s; } body.nav-
 .hallazgos-oido li.medio i { background: var(--senal); } .hallazgos-oido li.alto i { background: var(--peligro); }
 .hallazgos-oido b { display: block; font-size: .95rem; } .hallazgos-oido small { color: var(--suave); font-size: .85rem; line-height: 1.4; }
 @media (max-width: 700px) { .oido-graf .espectro { height: 140px; } .oido-graf .ejes { top: 122px; } .tour-globo .volta-mascota { width: 52px; height: 52px; } }
+
+/* ---------- Crear cuenta ---------- */
+.otra-opcion { margin-top: 1.1rem; display: grid; gap: .45rem; text-align: center; }
+.otra-opcion > span { color: var(--suave); font-size: .88rem; display: flex; align-items: center; gap: .7rem; }
+.otra-opcion > span::before, .otra-opcion > span::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
+.otra-opcion .btn { justify-content: center; padding: .7rem; }
+.entra-form { animation: entra-form .45s cubic-bezier(.16, 1, .3, 1); }
+@keyframes entra-form { from { opacity: 0; transform: translateX(18px); } }
+#formRegistro form { display: grid; gap: .9rem; }
+.registro-panel { margin-bottom: 1.2rem; }
+.registro-panel .fila-ajuste { border: 0; }
+@media (max-width: 900px) { .invita-tour { left: .6rem; right: .6rem; bottom: calc(76px + env(safe-area-inset-bottom)); } }

@@ -65,7 +65,8 @@ const ICONOS = {
   base: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
   auriculares: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 15a2 2 0 0 1-2 2h-1a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3zM3 15a2 2 0 0 0 2 2h1a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1H3z"/>',
   brujula: '<circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/>',
-    calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/>',
+    correo: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/>',
   qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
   motor: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10h3v4h-3M19 12h2M6 7V5h7v2M6 10v4M9 10v4M12 10v4"/>',
     ondas: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
@@ -354,17 +355,25 @@ async function arrancar() {
   if (!e) { $("#cargaTxt").textContent = "No se pudo conectar. Revisa que la PC servidor esté encendida."; return; }
   nombreApp = e.app || nombreApp; $$(".nombre-app").forEach(x => x.textContent = nombreApp); document.title = `${nombreApp} · Asistente de Variadores y Motores`;
   await espera(Math.max(0, 650 - (Date.now() - t0)));
-  if (e.usuario) entrarApp(e.usuario); else mostrarAcceso(e.configurado ? "entrar" : "configurar");
+  registroAbierto = e.registro !== false;
+  if (e.usuario) entrarApp(e.usuario); else mostrarAcceso(e.configurado ? (location.hash === "#/registro" ? "registro" : "entrar") : "configurar");
   $("#carga").classList.add("fuera");
 }
 
+let registroAbierto = true;
 function mostrarAcceso(modo, mensaje = "") {
   $("#app").hidden = true; $("#acceso").hidden = false;
-  $("#formEntrar").hidden = modo !== "entrar"; $("#formConfigurar").hidden = modo !== "configurar";
+  if (modo === "registro" && !registroAbierto) modo = "entrar";
+  for (const [id, m] of [["#formEntrar", "entrar"], ["#formRegistro", "registro"], ["#formConfigurar", "configurar"]]) {
+    const el = $(id), ver = modo === m;
+    if (ver && el.hidden) { el.hidden = false; el.classList.remove("entra-form"); void el.offsetWidth; el.classList.add("entra-form"); } else if (!ver) el.hidden = true;
+  }
+  $("#irRegistro").hidden = !registroAbierto;
   $("#errEntrar").textContent = mensaje;
   animarAcceso();
-  setTimeout(() => $(modo === "entrar" ? "#fEntrar [name=usuario]" : "#fConfigurar [name=nombre]")?.focus(), 100);
+  setTimeout(() => $({ entrar: "#fEntrar [name=usuario]", registro: "#fRegistro [name=nombre]", configurar: "#fConfigurar [name=nombre]" }[modo])?.focus(), 100);
 }
+document.addEventListener("click", e => { const b = e.target.closest("#acceso [data-ir]"); if (b) mostrarAcceso(b.dataset.ir); });
 function sesionTerminada() {
   if (!yo) return;
   yo = null; detenerVoz(); if (grabando || reconoc) pararMic(true); vistaActual = null;
@@ -400,6 +409,24 @@ function medidorFuerza(input, barra) {
   });
 }
 medidorFuerza($("#fConfigurar [name=clave]"), $("#fConfigurar .fuerza i"));
+medidorFuerza($("#fRegistro [name=clave]"), $("#fRegistro .fuerza i"));
+$("#fRegistro").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, btn = $("button.primario", f), err = $("#errRegistro"); err.textContent = "";
+  cargando(btn, true, "Creando tu cuenta…");
+  try {
+    const r = await fetch("/api/auth/registro", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+      body: JSON.stringify({ nombre: f.nombre.value, correo: f.correo.value.trim(), clave: f.clave.value, cargo: f.cargo.value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "No se pudo crear la cuenta.");
+    f.reset(); entrarApp(d.usuario, true);
+    try { localStorage.removeItem("tourVisto"); } catch (x) {}
+
+  } catch (er) {
+    err.textContent = er.message === "Failed to fetch" ? "No hay conexión con el servidor." : er.message;
+    $(".tarjeta-acceso").animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(0)" }], { duration: 300 });
+  } finally { cargando(btn, false); }
+};
 $("#fConfigurar").onsubmit = async e => {
   e.preventDefault();
   const f = e.target, btn = $("button.primario", f), err = $("#errConfigurar"); err.textContent = "";
@@ -599,7 +626,7 @@ function pintarYo() {
   $$("[data-rol]").forEach(x => x.textContent = yo.rol === "admin" ? "Administrador" : "Técnico");
   $$("[data-avatar]").forEach(x => x.textContent = iniciales(yo.nombre));
   document.body.classList.toggle("es-admin", yo.rol === "admin");
-  const f = $("#fPerfil"); f.nombre.value = yo.nombre; f.cargo.value = yo.cargo || "";
+  const f = $("#fPerfil"); f.nombre.value = yo.nombre; f.cargo.value = yo.cargo || ""; f.correo.value = yo.correo || "";
 }
 function animarMenu() {
   if (sinMovimiento) return;
@@ -653,7 +680,7 @@ new MutationObserver(() => { const n = $("#modal [name=nueva]"); if (n && !n.dat
 
 $("#fPerfil").onsubmit = async e => {
   e.preventDefault();
-  try { const r = await json("/api/auth/perfil", "PATCH", { nombre: e.target.nombre.value, cargo: e.target.cargo.value }); yo = r.usuario; pintarYo(); avisar("Perfil actualizado.", "ok"); }
+  try { const r = await json("/api/auth/perfil", "PATCH", { nombre: e.target.nombre.value, cargo: e.target.cargo.value, correo: e.target.correo.value }); yo = r.usuario; pintarYo(); avisar("Perfil actualizado.", "ok"); }
   catch (er) { if (er.message !== "sesion") avisar(er.message, "error"); }
 };
 $("#salirNav").onclick = salir;
@@ -1796,12 +1823,20 @@ async function cargarManuales() {
    ============================================================ */
 let usuarios = [];
 async function cargarUsuarios() {
-  try { usuarios = await (await api("/api/usuarios")).json(); pintarUsuarios(); }
+  try {
+    usuarios = await (await api("/api/usuarios")).json(); pintarUsuarios();
+    const est = await (await api("/api/auth/estado")).json(); registroAbierto = est.registro !== false; marcar("#registroAbierto", registroAbierto ? "1" : "0");
+  }
   catch (e) { if (e.message !== "sesion") avisar(e.message, "error"); }
 }
+$$("#registroAbierto button").forEach(b => b.onclick = async () => {
+  try { const r = await json("/api/usuarios/registro", "POST", { abierto: b.dataset.v === "1" }); registroAbierto = r.registro; marcar("#registroAbierto", r.registro ? "1" : "0");
+    avisar(r.registro ? "Listo: cualquiera con el enlace puede crear su cuenta." : "Registro cerrado: solo tú creas las cuentas.", "ok"); }
+  catch (e) { if (e.message !== "sesion") avisar(e.message, "error"); }
+});
 function pintarUsuarios() {
   $("#tablaUsuarios").innerHTML = usuarios.map(u => `<tr data-id="${u.id}">
-    <td><div class="persona"><div class="avatar">${esc(iniciales(u.nombre))}</div><div><b>${esc(u.nombre)}${u.id === yo.id ? ' <span class="etiqueta">Tú</span>' : ""}</b><small>@${esc(u.usuario)}${u.cargo ? " · " + esc(u.cargo) : ""}</small></div></div></td>
+    <td><div class="persona"><div class="avatar">${esc(iniciales(u.nombre))}</div><div><b>${esc(u.nombre)}${u.id === yo.id ? ' <span class="etiqueta">Tú</span>' : ""}</b><small>${u.correo ? esc(u.correo) : "@" + esc(u.usuario)}${u.cargo ? " · " + esc(u.cargo) : ""}</small></div></div></td>
     <td><span class="insignia sin-punto ${u.rol}">${u.rol === "admin" ? "Administrador" : "Técnico"}</span></td>
     <td class="ocultar-m">${u.activo ? (u.debe_cambiar ? '<span class="insignia abierta">Clave temporal</span>' : '<span class="insignia resuelta">Activo</span>') : '<span class="insignia inactivo">Desactivado</span>'}</td>
     <td class="ocultar-m tenue">${u.casos}</td>
