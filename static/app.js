@@ -599,6 +599,10 @@ function pintarYo() {
   document.body.classList.toggle("es-admin", yo.rol === "admin");
   const f = $("#fPerfil"); f.nombre.value = yo.nombre; f.cargo.value = yo.cargo || "";
 }
+function animarMenu() {
+  if (sinMovimiento) return;
+  $$("#nav .nav-item, #nav .nav-sec").forEach((el, i) => { el.style.setProperty("--d", (i * 35 + 120) + "ms"); el.classList.remove("entra-menu"); void el.offsetWidth; el.classList.add("entra-menu"); });
+}
 function arranqueVisual() {
   if (sinMovimiento) return;
   const d = document.createElement("div"); d.className = "arranque";
@@ -608,6 +612,7 @@ function arranqueVisual() {
 }
 function entrarApp(usuario, recienEntrado = false) {
   if (recienEntrado) arranqueVisual();
+  setTimeout(animarMenu, recienEntrado ? 900 : 50);
   yo = usuario; pintarYo(); cargarVoces();
   $("#acceso").hidden = true; $("#app").hidden = false;
   if (!location.hash || location.hash === "#") location.hash = "#/inicio"; else enrutar();
@@ -963,7 +968,11 @@ async function pintarPrediccion(todas) {
   } catch (e) { if (e.message !== "sesion") $("#estPrediccion").innerHTML = `<p class="tenue-p">No se pudo calcular la predicción.</p>`; }
 }
 
-function actualizarCuenta(n) { const c = $("#cuentaAbiertos"); c.hidden = !n; c.textContent = n; }
+function actualizarCuenta(n) {
+  const c = $("#cuentaAbiertos"), antes = c.textContent;
+  c.hidden = !n; c.textContent = n;
+  if (antes && String(n) !== antes) { c.classList.remove("salta"); void c.offsetWidth; c.classList.add("salta"); }   // late cuando cambia
+}
 $("#refrescarEstado").onclick = () => revisarServidor().then(() => avisar("Estado actualizado.", "ok", 2000));
 $("#heroPlaca").onclick = () => { placaPendiente = true; abrirCamara(); location.hash = "#/diagnostico/nuevo"; };
 $("#heroDisplay").onclick = () => { placaPendiente = "display"; abrirCamara(); location.hash = "#/diagnostico/nuevo"; };
@@ -1013,7 +1022,9 @@ function md(texto) {
     let m;
     if (!l.trim()) { cerrar(); continue; }
     if ((m = l.match(/^\s*#{1,4}\s+(.*)$/))) { cerrar(); html += `<h3>${enLinea(m[1])}</h3>`; continue; }
-    if ((m = l.match(/^\s*\d+[.)]\s+(.*)$/))) { if (lista !== "ol") { cerrar(); html += "<ol>"; lista = "ol"; } html += `<li>${enLinea(m[1])}</li>`; continue; }
+    // Sub-punto dentro de un paso numerado: va dentro del paso, sin romper la numeración
+    if (lista === "ol" && (m = l.match(/^\s{2,}[-*•]\s+(.*)$/))) { html = html.replace(/<\/li>$/, `<ul class="sub"><li>${enLinea(m[1])}</li></ul></li>`); continue; }
+    if ((m = l.match(/^\s*(\d+)[.)]\s+(.*)$/))) { if (lista !== "ol") { cerrar(); html += +m[1] > 1 ? `<ol start="${+m[1]}">` : "<ol>"; lista = "ol"; } html += `<li>${enLinea(m[2])}</li>`; continue; }
     if ((m = l.match(/^\s*[-*•]\s+(.*)$/))) { if (lista !== "ul") { cerrar(); html += "<ul>"; lista = "ul"; } html += `<li>${enLinea(m[1])}</li>`; continue; }
     cerrar(); html += `<p>${enLinea(l)}</p>`;
   }
@@ -1064,8 +1075,173 @@ function accionesRespuesta(cuerpo, obtener) {
   { const b = document.createElement("button"); b.className = "accion"; b.dataset.etq = ico("volumen") + "Escuchar"; b.innerHTML = b.dataset.etq; b.title = "Leer la respuesta en voz alta"; b.onclick = () => hablar(obtener(), b); barra.appendChild(b); }
   const c = document.createElement("button"); c.className = "accion"; c.innerHTML = ico("copiar") + "Copiar";
   c.onclick = async () => { try { await navigator.clipboard.writeText(obtener()); c.innerHTML = ico("check") + "Copiado"; setTimeout(() => c.innerHTML = ico("copiar") + "Copiar", 1500); } catch (e) { avisar("No se pudo copiar.", "error"); } };
-  barra.appendChild(c); cuerpo.appendChild(barra);
+  barra.appendChild(c);
+  const pasos = pasosDe(obtener());
+  if (pasos.length >= 2) {
+    const g = document.createElement("button"); g.className = "accion guia-btn"; g.innerHTML = ico("rayo") + "Guíame paso a paso";
+    g.title = "El Ing. Volta te acompaña paso por paso"; g.onclick = () => abrirGuia(pasos, obtener());
+    barra.prepend(g);
+  }
+  cuerpo.appendChild(barra);
 }
+/* ============================================================
+   Ing. Volta: asistente que guía la solución paso a paso
+   ============================================================ */
+// Saca los pasos de la respuesta: la lista numerada más larga (1. … 2. …), con sus sub-puntos
+function pasosDe(md) {
+  const lineas = String(md || "").split("\n"), listas = [];
+  let actual = null;
+  for (const l of lineas) {
+    const m = l.match(/^\s{0,3}(\d+)[.)]\s+(.*)/);
+    if (m) {
+      if (!actual || +m[1] !== actual.ultimo + 1) { actual = { items: [], ultimo: 0 }; listas.push(actual); }
+      actual.items.push(m[2]); actual.ultimo = +m[1];
+    } else if (actual && /^\s+([-*•]|\d+[.)])\s+/.test(l) && actual.items.length) {
+      actual.items[actual.items.length - 1] += "\n" + l.trim();
+    } else if (actual && l.trim() && !/^\s/.test(l)) {
+      actual = null;   // un párrafo corta la lista
+    }
+  }
+  const mejor = listas.sort((a, b) => b.items.length - a.items.length)[0];
+  return mejor && mejor.items.length >= 2 ? mejor.items.map(s => s.trim()).slice(0, 12) : [];
+}
+const VOLTA_SVG = `<svg class="volta-mascota" viewBox="0 0 120 120" aria-hidden="true">
+  <ellipse cx="60" cy="112" rx="30" ry="5" class="sombra"/>
+  <g class="cuerpo-m">
+    <rect x="30" y="80" width="60" height="30" rx="14" class="torso"/>
+    <path d="M52 86h16l-6 10h7l-12 12 3-9h-7z" class="rayito"/>
+    <g class="cabeza">
+      <rect x="22" y="34" width="76" height="52" rx="22" class="cara"/>
+      <rect x="30" y="44" width="60" height="32" rx="14" class="visor"/>
+      <g class="ojos"><rect x="42" y="53" width="10" height="13" rx="5"/><rect x="68" y="53" width="10" height="13" rx="5"/></g>
+      <rect x="54" y="70" width="12" height="3" rx="1.5" class="boca"/>
+      <path d="M20 40c0-17 18-28 40-28s40 11 40 28z" class="casco"/>
+      <rect x="16" y="37" width="88" height="7" rx="3.5" class="ala"/>
+      <path d="M62 15 54 29h6l-3 9 10-14h-6l3-9z" class="rayo-casco"/>
+      <circle cx="22" cy="62" r="4" class="oreja"/><circle cx="98" cy="62" r="4" class="oreja"/>
+    </g>
+  </g>
+</svg>`;
+let guia = null;
+function abrirGuia(pasos, textoCompleto) {
+  cerrarGuia(true);
+  const seguridad = /desenergiz|bloqueo|loto|abrir|medir|mide|tensi[oó]n|bus dc|condensador|capacitor/i.test(textoCompleto);
+  const el = document.createElement("div"); el.className = "guia"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Ing. Volta te guía");
+  el.innerHTML = `<div class="guia-fondo"></div>
+    <div class="guia-panel">
+      <div class="guia-cab">${VOLTA_SVG}<div class="globo"><b>Ing. Volta</b><span class="dice"></span></div>
+        <button class="boton-r guia-voz" title="Leer cada paso en voz alta">${ico("volumen")}</button>
+        <button class="boton-r guia-cerrar" title="Cerrar">${ico("x")}</button></div>
+      <div class="guia-progreso">${pasos.map((_, i) => `<i data-i="${i}"></i>`).join("")}</div>
+      <div class="guia-paso"></div>
+      <div class="guia-acciones">
+        <button class="btn" data-g="atras">${ico("derecha")}Anterior</button>
+        <button class="btn" data-g="leer">${ico("volumen")}Leer</button>
+        <button class="btn peligro-suave" data-g="nopude">No pude</button>
+        <button class="btn primario" data-g="listo">${ico("check")}Listo</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const sonido = { leer: leer("guiaVoz", "no") === "si" };
+  guia = { el, pasos, i: 0, seguridad, sonido, hablante: document.createElement("button"), mira: null };
+  // La boca se mueve mientras habla
+  guia.mira = setInterval(() => el.classList.toggle("hablando", guia?.hablante.classList.contains("on")), 150);
+  $(".guia-voz", el).classList.toggle("on", sonido.leer);
+  $(".guia-voz", el).onclick = e => {
+    sonido.leer = !sonido.leer; guardar("guiaVoz", sonido.leer ? "si" : "no"); e.currentTarget.classList.toggle("on", sonido.leer);
+    decir(sonido.leer ? "Te leo cada paso en voz alta." : "Listo, ya no leo en voz alta.");
+    if (sonido.leer) hablar(textoParaVoz(`Paso ${guia.i + 1}. ${guia.pasos[guia.i]}`), guia.hablante); else detenerVoz();
+  };
+  $(".guia-fondo", el).onclick = () => cerrarGuia();
+  $(".guia-cerrar", el).onclick = () => cerrarGuia();
+  $("[data-g=atras]", el).onclick = () => irPaso(guia.i - 1);
+  $("[data-g=listo]", el).onclick = () => { chispas($("[data-g=listo]", el)); irPaso(guia.i + 1); };
+  $("[data-g=leer]", el).onclick = () => hablar(textoParaVoz(`Paso ${guia.i + 1}. ${guia.pasos[guia.i]}`), guia.hablante);
+  $("[data-g=nopude]", el).onclick = () => {
+    const paso = guia.pasos[guia.i].split("\n")[0].replace(/\*\*/g, "").slice(0, 160);
+    const num = guia.i + 1;
+    cerrarGuia();
+    entrada.value = `No pude completar el paso ${num} («${paso}»). ¿Qué hago?`; ajustar(); actualizarEnviar(); entrada.focus();
+    avisar("Te dejé el mensaje listo: agrega lo que viste y envíalo.", "info", 3500);
+  };
+  addEventListener("keydown", teclaGuia);
+  requestAnimationFrame(() => el.classList.add("abierta"));
+  irPaso(0, true);
+}
+function teclaGuia(e) {
+  if (!guia) return;
+  if (e.key === "Escape") cerrarGuia();
+  else if (e.key === "ArrowRight") irPaso(guia.i + 1);
+  else if (e.key === "ArrowLeft") irPaso(guia.i - 1);
+}
+function decir(txt) {
+  const d = $(".dice", guia.el); d.classList.remove("escribe"); void d.offsetWidth;
+  d.textContent = txt; d.classList.add("escribe");
+}
+function irPaso(n, primero = false) {
+  if (!guia) return;
+  const { el, pasos } = guia;
+  if (n < 0) return;
+  detenerVoz();
+  if (n >= pasos.length) return finGuia();
+  const dir = n >= guia.i ? "adelante" : "atras";
+  guia.i = n;
+  $$(".guia-progreso i", el).forEach((b, k) => { b.classList.toggle("hecho", k < n); b.classList.toggle("actual", k === n); });
+  const caja = $(".guia-paso", el);
+  caja.classList.remove("entra-adelante", "entra-atras"); void caja.offsetWidth;
+  caja.innerHTML = `<small>Paso ${n + 1} de ${pasos.length}</small><div class="texto-paso">${md(pasos[n])}</div>`;
+  caja.classList.add("entra-" + dir);
+  $("[data-g=atras]", el).disabled = n === 0;
+  $("[data-g=listo]", el).innerHTML = ico("check") + (n === pasos.length - 1 ? "Terminé" : "Listo");
+  const frases = n === 0 ? (guia.seguridad ? "Antes de empezar: desenergiza y aplica bloqueo y etiquetado. ¡Vamos paso a paso!" : "¡Vamos paso a paso! Avísame cuando termines cada uno.")
+    : n === pasos.length - 1 ? "Último paso, ya casi." : ["¡Bien! Sigamos.", "Perfecto, el siguiente.", "Vas muy bien.", "Excelente, continuemos."][n % 4];
+  decir(frases);
+  if (guia.sonido.leer && !primero) hablar(textoParaVoz(`Paso ${n + 1}. ${pasos[n]}`), guia.hablante);
+}
+function finGuia() {
+  const { el } = guia;
+  $$(".guia-progreso i", el).forEach(b => { b.classList.add("hecho"); b.classList.remove("actual"); });
+  el.classList.add("final");
+  decir("¡Terminaste todos los pasos!");
+  const caja = $(".guia-paso", el);
+  caja.classList.remove("entra-adelante"); void caja.offsetWidth; caja.classList.add("entra-adelante");
+  caja.innerHTML = `<div class="fin-guia"><b>¿Se resolvió la falla?</b><p>Si el equipo ya funciona, cierro el caso. Si no, seguimos buscando la causa.</p></div>`;
+  $(".guia-acciones", el).innerHTML = `<button class="btn" data-g="sigue">${ico("alerta")}Sigue fallando</button><button class="btn primario" data-g="resuelto">${ico("check")}¡Sí, ya funciona!</button>`;
+  $("[data-g=sigue]", el).onclick = () => { cerrarGuia(); entrada.value = "Hice todos los pasos y la falla sigue."; ajustar(); actualizarEnviar(); entrada.focus(); };
+  $("[data-g=resuelto]", el).onclick = e => {
+    chispas(e.currentTarget, 26); el.classList.add("celebra"); decir("¡Excelente trabajo! 🎉");
+    setTimeout(() => { cerrarGuia(); if (!$("#btnResuelto").hidden) $("#btnResuelto").click(); }, 1300);
+  };
+}
+function cerrarGuia(inmediato = false) {
+  if (!guia) return;
+  const { el, mira } = guia; clearInterval(mira); detenerVoz(); removeEventListener("keydown", teclaGuia); guia = null;
+  if (inmediato) { el.remove(); return; }
+  el.classList.remove("abierta"); setTimeout(() => el.remove(), 350);
+}
+// Después de una respuesta con pasos, el Ing. Volta se ofrece a guiar
+function invitarGuia(pasos, texto) {
+  $(".invita-guia")?.remove();
+  const d = document.createElement("div"); d.className = "invita-guia";
+  d.innerHTML = `${VOLTA_SVG}<div><b>¿Te guío paso a paso?</b><small>${pasos.length} pasos · te aviso de la seguridad</small></div>
+    <button class="btn primario chico">Sí, guíame</button><button class="boton-r" title="No, gracias">${ico("x")}</button>`;
+  $("#pie").appendChild(d);
+  $(".btn", d).onclick = () => { d.remove(); abrirGuia(pasos, texto); };
+  $(".boton-r", d).onclick = () => { d.classList.add("sale"); setTimeout(() => d.remove(), 300); };
+  setTimeout(() => { if (d.isConnected) { d.classList.add("sale"); setTimeout(() => d.remove(), 300); } }, 14000);
+}
+// Chispas al confirmar: celebran cada paso hecho
+function chispas(origen, n = 12) {
+  if (sinMovimiento || !origen) return;
+  const r = origen.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  for (let k = 0; k < n; k++) {
+    const s = document.createElement("i"); s.className = "chispa";
+    const ang = Math.random() * Math.PI * 2, dist = 40 + Math.random() * (n > 15 ? 140 : 70);
+    s.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(ang) * dist}px;--dy:${Math.sin(ang) * dist - 20}px;--c:${["#f2a900", "var(--primario)", "#4ade80", "#fff"][k % 4]}`;
+    document.body.appendChild(s); setTimeout(() => s.remove(), 900);
+  }
+}
+
 function agregar(rol, texto, { fuentes, imagen, vision } = {}) {
   $(".bienvenida", col)?.remove();
   const m = document.createElement("div"); m.className = "msg " + rol;
@@ -1239,15 +1415,26 @@ function insertarTexto(t) {
   avisar("Revisa el texto y envíalo.", "info", 2500);
 }
 async function estadoPermiso() { try { return (await navigator.permissions.query({ name: "microphone" })).state; } catch (e) { return "desconocido"; } }
-function instruccionesPermiso() {
+function instruccionesPermiso(delSistema = false) {
   const ua = navigator.userAgent;
-  const txt = /iPhone|iPad|iPod/.test(ua) ? "En iPhone: toca <b>aA</b> en la barra de direcciones › <b>Configuración del sitio web</b> › <b>Micrófono</b> › <b>Permitir</b>. Luego recarga la página."
-    : /Android/.test(ua) ? "En Android: toca el <b>candado</b> junto a la dirección › <b>Permisos</b> › <b>Micrófono</b> › <b>Permitir</b>. Luego recarga la página."
-      : "En la PC: haz clic en el <b>candado</b> a la izquierda de la dirección › <b>Micrófono</b> › <b>Permitir</b>. Luego recarga la página.";
-  dialogo({ icono: "bloquear", tono: "peligro", titulo: "El micrófono está bloqueado", html: `<p>${txt}</p>` });
+  const ios = /iPhone|iPad|iPod/.test(ua), android = /Android/.test(ua), mac = /Mac OS X/.test(ua) && !ios, edge = /Edg\//.test(ua);
+  let pasos;
+  if (delSistema && !ios && !android) pasos = mac
+    ? ["Abre <b>Configuración del Sistema</b> › <b>Privacidad y seguridad</b> › <b>Micrófono</b>.", `Activa tu navegador (${edge ? "Edge" : "Chrome/Safari"}).`, "Cierra y vuelve a abrir el navegador."]
+    : ["Abre <b>Configuración de Windows</b> › <b>Privacidad y seguridad</b> › <b>Micrófono</b>.", "Activa <b>Acceso al micrófono</b> y <b>Permitir que las aplicaciones de escritorio accedan al micrófono</b>.", "Revisa que el micrófono esté conectado y vuelve a intentar."];
+  else if (ios) pasos = ["Toca <b>aA</b> en la barra de direcciones.", "<b>Configuración del sitio web</b> › <b>Micrófono</b> › <b>Permitir</b>.", "Recarga la página."];
+  else if (android) pasos = ["Toca el <b>candado</b> junto a la dirección.", "<b>Permisos</b> › <b>Micrófono</b> › <b>Permitir</b>.", "Recarga la página."];
+  else pasos = ["Haz clic en el <b>candado</b> 🔒 a la izquierda de la dirección.", "En <b>Micrófono</b>, elige <b>Permitir</b>.", "Recarga la página con <b>F5</b>."];
+  const titulo = delSistema ? "Tu computadora no deja usar el micrófono" : "El navegador bloqueó el micrófono";
+  const intro = delSistema ? "El sitio tiene permiso, pero el sistema operativo no deja que el navegador use el micrófono." : "Alguna vez se eligió «Bloquear» para este sitio. Se arregla en 3 pasos:";
+  dialogo({ icono: "mic", tono: "peligro", titulo, ancho: "500px",
+    html: `<p>${intro}</p><ol class="pasos-permiso">${pasos.map(x => `<li>${x}</li>`).join("")}</ol>
+      <p class="tenue-p">${ico("info")}En el celular también puedes usar el micrófono del teclado para dictar.</p>`,
+    botones: [{ txt: "Cerrar", valor: false }, { txt: "Probar otra vez", clase: "primario", valor: true }] })
+    .then(otra => { if (otra) $("#btnMic")?.click(); });
 }
 async function obtenerMicrofono() {
-  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { avisar("El micrófono solo funciona con el enlace https:// del túnel o en localhost.", "aviso-a", 6000); return null; }
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { avisar("El micrófono solo funciona en la dirección segura https://volta-ia.onrender.com.", "aviso-a", 6000); return null; }
   const est = await estadoPermiso();
   if (est === "denied") { instruccionesPermiso(); return null; }
   if (est !== "granted") {
@@ -1256,9 +1443,12 @@ async function obtenerMicrofono() {
       botones: [{ txt: "Ahora no", valor: false }, { txt: "Permitir", clase: "primario", valor: true }] });
     if (!si) return null;
   }
+  const t0 = performance.now();
   try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch (e) {
-    if (e.name === "NotAllowedError" || e.name === "SecurityError") instruccionesPermiso();
+    // Si el sitio no estaba bloqueado y el error llega al instante, lo bloquea el sistema operativo
+    const sistema = est !== "denied" && (await estadoPermiso()) !== "denied" && performance.now() - t0 < 600;
+    if (e.name === "NotAllowedError" || e.name === "SecurityError") instruccionesPermiso(sistema);
     else if (e.name === "NotFoundError") avisar("No se encontró ningún micrófono en este dispositivo.", "error", 6000);
     else if (e.name === "NotReadableError") avisar("Otra aplicación está usando el micrófono. Ciérrala e intenta de nuevo.", "error", 6000);
     else avisar("No se pudo abrir el micrófono: " + e.message, "error", 6000);
@@ -1385,7 +1575,10 @@ async function enviar(texto) {
     if (e.message !== "sesion") { respuesta = "⚠️ Se cortó la conexión con el servidor. Espera unos segundos y vuelve a enviar tu mensaje (si la app estuvo sin usarse, el servidor tarda hasta un minuto en despertar)."; r.burbuja.innerHTML = md(respuesta); }
   }
   r.burbuja.classList.remove("cursor"); if (!respuesta) pasos.remove();
-  if (respuesta) { const final = respuesta; accionesRespuesta(r.cuerpo, () => final); }
+  if (respuesta) {
+    const final = respuesta; accionesRespuesta(r.cuerpo, () => final);
+    const ps = pasosDe(final); if (ps.length >= 2) invitarGuia(ps, final);
+  }
   ocupado = false; document.body.classList.remove("ia-trabajando"); actualizarEnviar(); cargarCasosLat();
   if (preguntarHoja) tarjetaHoja({ cerrar: true });
 }
